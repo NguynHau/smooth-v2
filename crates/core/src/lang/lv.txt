@@ -1002,3 +1002,5 @@ Tomorrow = Tomorrow
 Click a day, write and press Enter = Click a day, write and press Enter
 Add an exam: Calculus 7:30 = Add an exam: Calculus 7:30
 Add a deadline: essay 23:59 = Add a deadline: essay 23:59
+Genie effect = Genie effect
+Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen

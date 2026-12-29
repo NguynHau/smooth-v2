@@ -123,6 +123,31 @@ impl Animated {
         *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3 };
         v
     }
+    /// Where it is every `step` seconds from `now` on, until it stays within `eps` of its target; the target comes last.
+    pub fn stops(&self, now: Instant, step: f32, eps: f32) -> Vec<f32> {
+        if self.instant {
+            return vec![self.target];
+        }
+        let gone = now.saturating_duration_since(self.start).as_secs_f32();
+        let at = |i: u32| self.spring.sample(self.from, self.velocity, self.target, gone + i as f32 * step).0;
+        let far = |i: &u32| (at(*i) - self.target).abs() > eps;
+        let n = (0..=(2.0 * self.spring.settle(eps) / step) as u32).rev().find(far).map_or(0, |i| i + 1);
+        (0..n).map(at).chain([self.target]).collect()
+    }
+}
+
+/// A smooth curve through values that are `step` seconds apart, for compositors that know no springs: when each piece
+/// begins, and its cubic coefficients.
+pub fn curve(values: &[f32], step: f32) -> impl Iterator<Item = (f32, [f32; 4])> + '_ {
+    let slope = move |i: usize| {
+        let (a, b) = (i.saturating_sub(1), (i + 1).min(values.len() - 1));
+        (values[b] - values[a]) / ((b - a) as f32 * step)
+    };
+    (1..values.len()).map(move |i| {
+        let (a, b, va, vb) = (values[i - 1], values[i], slope(i - 1), slope(i));
+        let d = (b - a) / step;
+        ((i - 1) as f32 * step, [a, va, (3.0 * d - 2.0 * va - vb) / step, (va + vb - 2.0 * d) / (step * step)])
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -178,6 +203,10 @@ impl Motion {
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)
+    }
+    /// A window coming out of its icon, or going back into it. It must not overshoot: the real one is waiting there.
+    pub fn rise(&self) -> Option<Spring> {
+        self.spring(9.0, 1.0)
     }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
@@ -352,5 +381,29 @@ mod tests {
         assert_eq!(m.panel().unwrap().overshoot(), 0.0);
         assert_eq!(m.emerge(1.0).unwrap().overshoot(), 0.0);
         assert!(m.hop().is_zero());
+    }
+
+    #[test]
+    fn a_curve_follows_the_spring_also_after_a_turn() {
+        const STEP: f32 = 0.02;
+        let t0 = Instant::now();
+        let mut a = Animated::new(0.0);
+        a.go(t0, 1.0, Motion::default().rise());
+        let turn = t0 + Duration::from_millis(90);
+        for (from, target) in [(t0, 1.0), (turn, 0.0)] {
+            a.go(from, target, Motion::default().rise());
+            let stops = a.stops(from, STEP, 0.005);
+            assert_eq!(stops.last(), Some(&target));
+            let pieces: Vec<_> = curve(&stops, STEP).collect();
+            for ms in 0..((stops.len() - 1) as f32 * STEP * 1000.0) as u64 {
+                let t = ms as f32 / 1000.0;
+                let (begin, [c0, c1, c2, c3]) = *pieces.iter().rev().find(|p| p.0 <= t).unwrap();
+                let u = t - begin;
+                let x = c0 + u * (c1 + u * (c2 + u * c3));
+                assert!((x - a.spring.sample(a.from, a.velocity, target, t).0).abs() < 0.006, "{ms} ms: {x}");
+            }
+        }
+        assert_eq!(Animated::new(3.0).stops(t0, STEP, 0.005), [3.0]);
+        assert_eq!(curve(&[3.0], STEP).count(), 0);
     }
 }

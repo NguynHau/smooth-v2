@@ -995,3 +995,5 @@ Tomorrow = Jutro
 Click a day, write and press Enter = Kliknij dzień, wpisz i naciśnij Enter
 Add an exam: Calculus 7:30 = Dodaj egzamin: analiza 7:30
 Add a deadline: essay 23:59 = Dodaj termin: esej 23:59
+Genie effect = Efekt dżina
+Windows pour out of their icon and back into it, unless they fill the screen = Okna wypływają ze swojej ikony i do niej wracają, chyba że wypełniają ekran

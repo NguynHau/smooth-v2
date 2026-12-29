@@ -999,3 +999,5 @@ Tomorrow = 明天
 Click a day, write and press Enter = 点击日期，输入后按 Enter
 Add an exam: Calculus 7:30 = 添加考试：微积分 7:30
 Add a deadline: essay 23:59 = 添加截止：论文 23:59
+Genie effect = 神奇效果
+Windows pour out of their icon and back into it, unless they fill the screen = 窗口从图标中涌出并收回，占满屏幕时除外

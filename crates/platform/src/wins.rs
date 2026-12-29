@@ -3,7 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, reg_u32, text};
 use crate::Post;
 use smooth_core::config::Profile;
-use smooth_core::layout::{follow_room, land, Sides};
+use smooth_core::layout::{comes_back, follow_room, land, Sides};
 use smooth_core::tasks::Aside;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -303,6 +303,11 @@ pub fn is_consent(h: isize) -> bool {
     minimized(h) && class(hwnd(h)) == "Credential Dialog Xaml Host"
 }
 pub fn activate(h: isize) {
+    unfold(h);
+    front(h);
+}
+/// Open it if it was put away.
+pub fn unfold(h: isize) {
     unsafe {
         let w = hwnd(h);
         // Windows refuses this for programs that run as administrator, but lets us switch to them,
@@ -314,7 +319,6 @@ pub fn activate(h: isize) {
             SwitchToThisWindow(w, true);
         }
     }
-    front(h);
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
@@ -416,6 +420,62 @@ pub fn landing(h: isize, x: i32, y: i32) -> Option<Landing> {
         let place = rect(seen.x - l * k, seen.y - t * k, seen.w + (l + r) * k, seen.h + (t + b) * k);
         Some(Landing { monitor: id_of(to), seen: if maximized { from(new.rcWork) } else { seen }, place, maximized })
     }
+}
+/// Where a window can be seen, without its invisible edges.
+pub fn frame(h: isize) -> Option<Rect> {
+    let mut r = RECT::default();
+    unsafe { DwmGetWindowAttribute(hwnd(h), DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32) }.ok()?;
+    Some(from(r)).filter(|r| r.w > 0.0 && r.h > 0.0)
+}
+/// Where a window that was put away will be seen again, on which screen, and whether Windows rounds its corners there.
+/// For one that is open: where it is.
+/// `size` is that of its last picture, `last` where it was before.
+pub fn home(h: isize, size: (f32, f32), last: Option<Rect>) -> Option<(isize, Rect, bool)> {
+    unsafe {
+        let w = hwnd(h);
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(w, &mut p).ok()?;
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mut i).ok().ok()?;
+        let mut normal = from(p.rcNormalPosition);
+        if GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0 {
+            // Counted from where the screen is free, not from its corner.
+            normal = normal.offset((i.rcWork.left - i.rcMonitor.left) as f32, (i.rcWork.top - i.rcMonitor.top) as f32);
+        }
+        let full = maximized(h).then(|| from(i.rcWork));
+        let seen = comes_back(size, last, normal, full)?;
+        // Not those of a window that fills the screen or a part of it.
+        let round = full.is_none() && comes_back(size, None, normal, None) == Some(seen);
+        let (x, y) = seen.center_point();
+        Some((id_of(MonitorFromPoint(POINT { x: x as i32, y: y as i32 }, MONITOR_DEFAULTTONEAREST)), seen, round))
+    }
+}
+/// Whether it is maximized, or will be when it comes back.
+pub fn maximized(h: isize) -> bool {
+    unsafe {
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        let mut back = || GetWindowPlacement(hwnd(h), &mut p).is_ok() && p.flags.contains(WPF_RESTORETOMAXIMIZED);
+        // Windows keeps the flag, but it only means something for a window that is put away.
+        IsZoomed(hwnd(h)).as_bool() || folded(h) && back()
+    }
+}
+/// Whether it stays above others.
+pub fn topmost(h: isize) -> bool {
+    unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+/// Whether it asks to be left out of pictures of the screen.
+pub fn hides_from_pictures(h: isize) -> bool {
+    let mut how = 0;
+    unsafe { GetWindowDisplayAffinity(hwnd(h), &mut how) }.is_ok() && how != WDA_NONE.0
+}
+/// Whether it is put away, and not only set aside by Windows.
+pub fn folded(h: isize) -> bool {
+    unsafe { IsIconic(hwnd(h)).as_bool() }
+}
+/// Let a window come and go without the animation of Windows, or with it again. `false` when that is not ours to say.
+pub fn still(h: isize, on: bool) -> bool {
+    let on = BOOL::from(on);
+    unsafe { DwmSetWindowAttribute(hwnd(h), DWMWA_TRANSITIONS_FORCEDISABLED, &on as *const _ as _, size_of::<BOOL>() as u32) }.is_ok()
 }
 /// Move it there. `false` when Windows does not allow it, because the program
 /// runs as administrator. A program that hangs moves when it is back.

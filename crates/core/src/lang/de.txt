@@ -996,3 +996,5 @@ Tomorrow = Morgen
 Click a day, write and press Enter = Tag anklicken, schreiben, Enter drücken
 Add an exam: Calculus 7:30 = Prüfung hinzufügen: Analysis 7:30
 Add a deadline: essay 23:59 = Abgabe hinzufügen: Aufsatz 23:59
+Genie effect = Flaschengeist-Effekt
+Windows pour out of their icon and back into it, unless they fill the screen = Fenster strömen aus ihrem Symbol und zurück, außer sie füllen den Bildschirm

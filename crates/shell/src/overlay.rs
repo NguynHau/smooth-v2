@@ -14,7 +14,7 @@ use smooth_core::color::Color;
 use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
-use smooth_motion::Motion;
+use smooth_motion::{Animated, Motion};
 use smooth_platform::taskbar::{strip_rect, Strip};
 use smooth_platform::util::Monitor;
 use smooth_platform::wins::Landing;
@@ -278,6 +278,8 @@ pub struct Overlay {
     hide_at: Option<Instant>,
     /// The showing window is gone from the screen.
     out: bool,
+    /// The picture of a window is on its way here, so the screen is needed even without the bar.
+    rising: bool,
 }
 
 impl Overlay {
@@ -359,6 +361,7 @@ impl Overlay {
             guest: 0,
             hide_at: None,
             out: false,
+            rising: false,
         };
         if !covered {
             win::visible(show, true);
@@ -1390,6 +1393,43 @@ impl Overlay {
         self.shot_flight = Some(v);
         Some(time)
     }
+    /// How large a window was when it was put away.
+    pub fn last_size(&self, h: isize) -> Option<(f32, f32)> {
+        self.thumbs.size(h)
+    }
+    /// A window comes out of its icon and flies to its place; both on the desktop. `false`: there is no picture to show.
+    pub fn rise(&mut self, h: isize, icon: Rect, to: Rect, round: bool, way: &Animated, now: Instant) -> bool {
+        let here = |r: Rect| r.offset(-self.m.x as f32, -self.m.y as f32);
+        // As Windows rounds the real one, so nothing changes when that takes over.
+        let radius = if round { 8.0 * self.m.scale } else { 0.0 };
+        if !self.thumbs.fly(h, here(icon), here(to), radius, way, now) {
+            return false;
+        }
+        self.rising = true;
+        if self.side == Side::Gone {
+            self.wake();
+        } else {
+            self.raise();
+        }
+        true
+    }
+    /// It turns around on its way.
+    pub fn steer(&self, way: &Animated, now: Instant) {
+        self.thumbs.steer(way, now);
+    }
+    /// The real window is right under its picture, which fades away. How long that takes.
+    pub fn uncover(&self, motion: Motion) -> Duration {
+        let time = motion.content_in();
+        self.thumbs.fade_flight(time);
+        time
+    }
+    /// The real window is there, or the picture is back in the icon.
+    pub fn risen(&mut self) {
+        self.thumbs.end_flight();
+        if std::mem::take(&mut self.rising) && self.side == Side::Gone {
+            self.hide_at = Some(Instant::now());
+        }
+    }
     /// Something has landed in an island: it gives way for a moment.
     pub fn land(&self, i: Island, motion: Motion) {
         if let Some(s) = self.surface(Slot::Bar(i)).filter(|_| !motion.reduced && self.side.shows(i)) {
@@ -1482,12 +1522,14 @@ impl Overlay {
             now < *t
         });
         soon(self.fading_drags.iter().map(|f| f.1).min());
-        if self.hide_at.is_some_and(|t| now >= t) {
-            self.hide_at = None;
-            self.out = true;
-            win::visible(self.show, false);
+        if !self.rising {
+            if self.hide_at.is_some_and(|t| now >= t) {
+                self.hide_at = None;
+                self.out = true;
+                win::visible(self.show, false);
+            }
+            soon(self.hide_at);
         }
-        soon(self.hide_at);
         soon(self.fit(now));
         next
     }

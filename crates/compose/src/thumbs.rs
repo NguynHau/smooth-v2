@@ -1,6 +1,8 @@
 //! Live pictures of other windows, drawn by the window manager on top of everything else in ours.
-use smooth_shapes::{rect, Rect};
+use smooth_motion::{curve, Animated};
+use smooth_shapes::{pour, rect, Rect};
 use std::ffi::c_void;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::DirectComposition::*;
@@ -48,12 +50,34 @@ impl Tree {
     }
 }
 
+/// How many times faster than it comes out a window on its way becomes visible.
+const SEEN: f32 = 20.0;
+/// The curves of its way are made of pieces this long, in seconds.
+const STEP: f32 = 1.0 / 60.0;
+/// They end when this much of the way is left: `pour` is so flat there that nothing can be seen of the rest.
+const REST: f32 = 0.005;
+/// Each strip reaches this far under the next, so no gap shows between them.
+const LAP: f32 = 2.0;
+
 pub struct Thumbs {
     win: HWND,
     tree: Option<Tree>,
     shown: Vec<Pic>,
     /// The last list applied on the current tree, including windows DWM refused to register.
     wanted: Vec<(isize, Rect)>,
+    flight: Option<Flight>,
+}
+
+/// The picture of a window between its icon and its place, cut into level strips that bend together.
+struct Flight {
+    all: IDCompositionVisual2,
+    strips: Vec<Strip>,
+    icon: Rect,
+    to: Rect,
+}
+struct Strip {
+    id: isize,
+    turn: IDCompositionMatrixTransform3D,
 }
 
 struct Pic {
@@ -92,7 +116,7 @@ fn settled(tree_valid: bool, wanted: &[(isize, Rect)], list: &[(isize, Rect)]) -
 
 impl Thumbs {
     pub fn new(win: isize) -> Thumbs {
-        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![] }
+        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![], flight: None }
     }
     /// Whether the composition device, if created, is still valid.
     pub fn healthy(&self) -> bool {
@@ -113,6 +137,7 @@ impl Thumbs {
     }
     /// Drop the composition device so the next preview builds a fresh one after a display or DWM reset.
     pub fn recover(&mut self) {
+        self.end_flight();
         self.clear();
         self.tree = None;
     }
@@ -190,6 +215,98 @@ impl Thumbs {
             }
         }
     }
+    /// How large the picture of a window is. One that was put away keeps its last; one that was never open has none.
+    pub fn size(&self, source: isize) -> Option<(f32, f32)> {
+        unsafe {
+            let id = DwmRegisterThumbnail(self.win, HWND(source as _)).ok()?;
+            let size = DwmQueryThumbnailSourceSize(id);
+            let _ = DwmUnregisterThumbnail(id);
+            size.ok().filter(|s| s.cx > 0 && s.cy > 0).map(|s| (s.cx as f32, s.cy as f32))
+        }
+    }
+    /// Let the picture of a window pour out of its icon to its place, in pixels of our window, as far along as `way`
+    /// says, from 0 to 1. The compositor moves it. `false`: it cannot.
+    pub fn fly(&mut self, source: isize, icon: Rect, to: Rect, radius: f32, way: &Animated, now: Instant) -> bool {
+        self.end_flight();
+        let win = self.win;
+        let Some(t) = self.tree() else { return false };
+        let Ok(all) = (unsafe { t.dev.CreateVisual() }) else { return false };
+        let n = (to.h / 36.0).clamp(12.0, 24.0) as usize;
+        let mut strips = Vec::with_capacity(n);
+        let whole = (0..n).all(|i| strip(win, HWND(source as _), t, &all, to, radius, i, n).map(|s| strips.push(s)).is_some());
+        let on = whole && unsafe { t.host.AddVisual(&all, false, None) }.is_ok();
+        self.flight = Some(Flight { all, strips, icon, to });
+        let on = on && self.steer(way, now);
+        if !on {
+            self.end_flight();
+        }
+        on
+    }
+    /// It has a new way to go, from where it is.
+    pub fn steer(&self, way: &Animated, now: Instant) -> bool {
+        let (Some(f), Some(t)) = (&self.flight, &self.tree) else { return false };
+        let mut stops: Vec<f32> = way.stops(now, STEP, REST).into_iter().map(|p| p.clamp(0.0, 1.0)).collect();
+        // A curve has a length, even that of a picture that waits.
+        if stops.len() == 1 {
+            stops.push(stops[0]);
+        }
+        let n = f.strips.len();
+        let h = f.to.h / n as f32;
+        let go = || -> Result<()> {
+            unsafe {
+                let dev: IDCompositionDevice2 = t.dev.cast()?;
+                let along = |values: &[f32]| -> Result<IDCompositionAnimation> {
+                    let c = dev.CreateAnimation()?;
+                    for (at, [c0, c1, c2, c3]) in curve(values, STEP) {
+                        c.AddCubic(at as f64, c0, c1, c2, c3)?;
+                    }
+                    c.End(((values.len() - 1) as f32 * STEP) as f64, values[values.len() - 1])?;
+                    Ok(c)
+                };
+                let mut line: Vec<_> = stops.iter().map(|p| pour::line(f.to, f.icon, 0.0, *p)).collect();
+                for (i, s) in f.strips.iter().enumerate() {
+                    let next: Vec<_> = stops.iter().map(|p| pour::line(f.to, f.icon, (i + 1) as f32 / n as f32, *p)).collect();
+                    let shapes: Vec<_> = line.iter().zip(&next).map(|(a, b)| pour::between(*a, *b, f.to.w, h)).collect();
+                    for (k, (row, column)) in [(0, 0), (1, 0), (3, 0), (1, 1), (3, 1), (1, 3)].into_iter().enumerate() {
+                        let values: Vec<f32> = shapes.iter().map(|m| m[k]).collect();
+                        s.turn.SetMatrixElement(row, column, &along(&values)?)?;
+                    }
+                    line = next;
+                }
+                let seen: Vec<f32> = stops.iter().map(|p| (p * SEEN).min(1.0)).collect();
+                f.all.cast::<IDCompositionVisual3>()?.SetOpacity(&along(&seen)?)?;
+                t.dev.Commit()
+            }
+        };
+        go().is_ok()
+    }
+    /// Let the picture fade away where it is.
+    pub fn fade_flight(&self, time: Duration) {
+        let (Some(f), Some(t)) = (&self.flight, &self.tree) else { return };
+        let time = time.as_secs_f32().max(0.001);
+        let go = || -> Result<()> {
+            unsafe {
+                let c = t.dev.cast::<IDCompositionDevice2>()?.CreateAnimation()?;
+                c.AddCubic(0.0, 1.0, -1.0 / time, 0.0, 0.0)?;
+                c.End(time as f64, 0.0)?;
+                f.all.cast::<IDCompositionVisual3>()?.SetOpacity(&c)?;
+                t.dev.Commit()
+            }
+        };
+        let _ = go();
+    }
+    pub fn end_flight(&mut self) {
+        let Some(f) = self.flight.take() else { return };
+        unsafe {
+            for s in &f.strips {
+                let _ = DwmUnregisterThumbnail(s.id);
+            }
+            if let Some(t) = &self.tree {
+                let _ = t.host.RemoveVisual(&f.all);
+                let _ = t.dev.Commit();
+            }
+        }
+    }
     fn add(&mut self, src: isize, at: Rect, radius: f32, rounded: bool) -> Option<Pic> {
         let win = self.win;
         let source = HWND(src as _);
@@ -259,6 +376,69 @@ impl Pic {
     }
 }
 
+/// The picture of a window as something that can be put into a tree, and what to give back afterwards.
+fn live(win: HWND, source: HWND, size: SIZE, more: u32, t: &Tree) -> Option<(IUnknown, isize)> {
+    const ENABLE_3D: u32 = 0x400_0000;
+    let whole = RECT { left: 0, top: 0, right: size.cx, bottom: size.cy };
+    let p = DWM_THUMBNAIL_PROPERTIES {
+        dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | ENABLE_3D | more,
+        rcDestination: whole,
+        rcSource: whole,
+        opacity: 255,
+        fVisible: true.into(),
+        ..Default::default()
+    };
+    let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
+    unsafe { (shared()?(win, source, 2, &p, t.dev.as_raw(), &mut v, &mut id).is_ok() && !v.is_null()).then(|| (IUnknown::from_raw(v), id)) }
+}
+
+/// One of `n` strips of the picture of a window that will be at `to`.
+#[allow(clippy::too_many_arguments)]
+fn strip(win: HWND, source: HWND, t: &Tree, all: &IDCompositionVisual2, to: Rect, radius: f32, i: usize, n: usize) -> Option<Strip> {
+    let h = to.h / n as f32;
+    // Without saying which part of the window: that would count from its invisible edge, and the picture would lie beside it.
+    let (v, id) = live(win, source, SIZE { cx: to.w as i32, cy: to.h as i32 }, 0, t)?;
+    let make = || -> Result<IDCompositionMatrixTransform3D> {
+        unsafe {
+            let v: IDCompositionVisual2 = v.cast()?;
+            v.SetOffsetY2(-h * i as f32)?;
+            let clip = t.dev.CreateRectangleClip()?;
+            clip.SetLeft2(0.0)?;
+            clip.SetTop2(0.0)?;
+            clip.SetRight2(to.w)?;
+            clip.SetBottom2(if i + 1 < n { h + LAP } else { h })?;
+            if i == 0 {
+                clip.SetTopLeftRadiusX2(radius)?;
+                clip.SetTopLeftRadiusY2(radius)?;
+                clip.SetTopRightRadiusX2(radius)?;
+                clip.SetTopRightRadiusY2(radius)?;
+            }
+            if i + 1 == n {
+                clip.SetBottomLeftRadiusX2(radius)?;
+                clip.SetBottomLeftRadiusY2(radius)?;
+                clip.SetBottomRightRadiusX2(radius)?;
+                clip.SetBottomRightRadiusY2(radius)?;
+            }
+            let cut = t.dev.CreateVisual()?;
+            cut.SetClip(&clip)?;
+            cut.AddVisual(&v, false, None)?;
+            let turn = t.dev.cast::<IDCompositionDevice2>()?.CreateMatrixTransform3D()?;
+            let page = t.dev.CreateVisual()?;
+            page.SetEffect(&turn)?;
+            page.AddVisual(&cut, false, None)?;
+            all.AddVisual(&page, false, None)?;
+            Ok(turn)
+        }
+    };
+    match make() {
+        Ok(turn) => Some(Strip { id, turn }),
+        Err(_) => {
+            let _ = unsafe { DwmUnregisterThumbnail(id) };
+            None
+        }
+    }
+}
+
 fn place(t: &Tree, v: &IUnknown, at: Rect, radius: f32) -> Result<IDCompositionVisual2> {
     unsafe {
         let v: IDCompositionVisual2 = v.cast()?;
@@ -286,6 +466,7 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, radius: f32) -> Result<IDCompositionV
 
 impl Drop for Thumbs {
     fn drop(&mut self) {
+        self.end_flight();
         self.clear();
     }
 }
@@ -300,6 +481,37 @@ mod tests {
         assert_eq!(after_commit(true, true), Recovery::Done);
         assert_eq!(after_commit(false, false), Recovery::Rebuild);
         assert_eq!(after_commit(false, true), Recovery::Plain);
+    }
+
+    #[test]
+    fn strips_hold_together_between_the_stops() {
+        let (icon, to) = (rect(1200.0, 1040.0, 40.0, 40.0), rect(300.0, 100.0, 1200.0, 800.0));
+        let t0 = Instant::now();
+        let mut way = Animated::new(0.0);
+        way.go(t0, 1.0, smooth_motion::Motion::default().rise());
+        let stops = way.stops(t0, STEP, REST);
+        let (n, h) = (22, 800.0 / 22.0);
+        // Halfway between two stops, as the compositor computes it.
+        let shape = |i: usize, at: usize| -> [f32; 6] {
+            let line = |i: usize, p: f32| pour::line(to, icon, i as f32 / n as f32, p);
+            let all: Vec<_> = stops.iter().map(|p| pour::between(line(i, *p), line(i + 1, *p), to.w, h)).collect();
+            std::array::from_fn(|k| {
+                let (_, [a, b, c, d]) = curve(&all.iter().map(|m| m[k]).collect::<Vec<_>>(), STEP).nth(at).unwrap();
+                let u = STEP / 2.0;
+                a + u * (b + u * (c + u * d))
+            })
+        };
+        let point = |[xx, yx, x0, yy, y0, yw]: [f32; 6], x: f32, y: f32| ((xx * x + yx * y + x0) / (1.0 + yw * y), (yy * y + y0) / (1.0 + yw * y));
+        let mut worst = 0.0f32;
+        for at in 0..stops.len() - 1 {
+            for i in 0..n - 1 {
+                for x in [0.0, to.w] {
+                    let (a, b) = (point(shape(i, at), x, h), point(shape(i + 1, at), x, 0.0));
+                    worst = worst.max((a.0 - b.0).abs()).max((a.1 - b.1).abs());
+                }
+            }
+        }
+        assert!(worst < 1.5, "{worst} px apart");
     }
 
     #[test]

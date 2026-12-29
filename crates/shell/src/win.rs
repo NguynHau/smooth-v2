@@ -1,5 +1,6 @@
 //! Windows and their messages. A window procedure only writes down what happened; the program
 //! reads it later, so nothing is ever called back in the middle of something else.
+use smooth_core::Rect;
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -587,6 +588,48 @@ pub fn below(h: isize, other: isize) {
     let _ = to(HWND_NOTOPMOST);
     if unsafe { GetWindowLongW(hwnd(other), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0 {
         let _ = to(hwnd(other));
+    }
+}
+/// A window that shows a still picture of the screen, right under `over`. Nothing is in it, and it is hidden.
+pub fn still(r: Rect, over: isize) -> Option<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None).ok()?;
+        let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        let h = CreateWindowExW(ex, CLASS, w!(""), WS_POPUP, r.x as i32, r.y as i32, r.w as i32, r.h as i32, None, None, Some(hi.into()), None).ok()?;
+        let _ = SetPropW(h, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+        let _ = SetWindowPos(h, Some(hwnd(over)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        Some(id(h))
+    }
+}
+/// Put what can be seen at `r` into such a window, without our window `without`, and show it. When this returns it is on the
+/// screen. It takes a few frames, so not on the thread of the interface.
+pub fn picture(h: isize, r: Rect, without: isize) -> bool {
+    use windows::Win32::Graphics::Dwm::DwmFlush;
+    unsafe {
+        let hidden = SetWindowDisplayAffinity(hwnd(without), WDA_EXCLUDEFROMCAPTURE).is_ok();
+        if hidden {
+            let _ = DwmFlush();
+        }
+        let size = SIZE { cx: r.w as i32, cy: r.h as i32 };
+        let at = POINT { x: r.x as i32, y: r.y as i32 };
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, size.cx, size.cy);
+        let old = SelectObject(dc, bmp.into());
+        let taken = BitBlt(dc, 0, 0, size.cx, size.cy, Some(screen), at.x, at.y, SRCCOPY).is_ok();
+        if hidden {
+            let _ = SetWindowDisplayAffinity(hwnd(without), WDA_NONE);
+        }
+        let ok = taken && UpdateLayeredWindow(hwnd(h), None, Some(&at), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), None, ULW_OPAQUE).is_ok();
+        SelectObject(dc, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        if ok {
+            visible(h, true);
+            let _ = DwmFlush();
+        }
+        ok
     }
 }
 pub fn destroy(h: isize) {

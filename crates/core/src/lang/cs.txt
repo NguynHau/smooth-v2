@@ -996,3 +996,5 @@ Tomorrow = Zítra
 Click a day, write and press Enter = Klikněte na den, pište a stiskněte Enter
 Add an exam: Calculus 7:30 = Přidat zkoušku: analýza 7:30
 Add a deadline: essay 23:59 = Přidat termín: esej 23:59
+Genie effect = Efekt džina
+Windows pour out of their icon and back into it, unless they fill the screen = Okna se vylévají ze své ikony a vracejí se do ní, pokud nevyplňují obrazovku

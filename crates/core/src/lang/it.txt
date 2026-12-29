@@ -995,3 +995,5 @@ Tomorrow = Domani
 Click a day, write and press Enter = Fai clic su un giorno, scrivi e premi Invio
 Add an exam: Calculus 7:30 = Aggiungi un esame: Analisi 7:30
 Add a deadline: essay 23:59 = Aggiungi una scadenza: tema 23:59
+Genie effect = Effetto genio
+Windows pour out of their icon and back into it, unless they fill the screen = Le finestre escono dalla loro icona e vi rientrano, tranne se riempiono lo schermo

@@ -999,3 +999,5 @@ Tomorrow = 明天
 Click a day, write and press Enter = 按一下日期，輸入後按 Enter
 Add an exam: Calculus 7:30 = 新增考試：微積分 7:30
 Add a deadline: essay 23:59 = 新增截止：報告 23:59
+Genie effect = 精靈效果
+Windows pour out of their icon and back into it, unless they fill the screen = 視窗從圖示中湧出並收回，佔滿螢幕時除外

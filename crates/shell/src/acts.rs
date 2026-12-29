@@ -156,7 +156,7 @@ impl App {
                     self.open(w, Some(at.monitor), Some(at.from))
                 }
             }
-            Act::App(id) => self.app(&id, at.monitor),
+            Act::App(id) => self.app(&id, at),
             Act::Seek(to) => {
                 if let Some(t) = self.st.track.as_mut().filter(|t| t.can_seek) {
                     (t.position, t.at) = (to, Instant::now());
@@ -169,7 +169,10 @@ impl App {
                 let song = self.st.track.as_ref().map_or("", |t| &t.title);
                 self.bring(&id, smooth_core::tasks::playing(song, &own, self.st.active));
             }
-            Act::One(id, w) => self.turn_to(&self.st.icon_of(&id, w), &[w]),
+            Act::One(id, w) => {
+                let icon = self.icon_at(&at);
+                self.turn_to(&self.st.icon_of(&id, w), &[w], icon)
+            }
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
@@ -277,8 +280,9 @@ impl App {
                 self.later(Tick::Stats, 200);
             }
             Act::Window(h) => {
+                let icon = self.shown.panel.as_ref().filter(|p| at.slot == Slot::Pop && matches!(p.what, What::Windows(_))).map(|p| (p.monitor, p.from));
                 self.close(false);
-                wins::activate(h);
+                self.call_up(h, icon);
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::Desktop(n) if n == self.st.desks.shown => self.at_desks(desks::task_view),
@@ -795,8 +799,8 @@ impl App {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
-    fn app(&mut self, id: &str, monitor: isize) {
-        let w = self.windows_of(id, monitor);
+    fn app(&mut self, id: &str, at: At) {
+        let w = self.windows_of(id, at.monitor);
         if w.is_empty() {
             let own = self.st.cfg.bar.by_tray.iter().any(|x| x == id);
             let icon = self.st.blinking.get(id).cloned().or_else(|| own.then(|| self.icon_behind(id)).flatten());
@@ -805,28 +809,36 @@ impl App {
                 _ => self.launch(id.to_string(), false),
             };
         }
-        self.turn_to(id, &w);
+        self.turn_to(id, &w, self.icon_at(&at));
+    }
+    /// Where the icon on the bar is that was clicked, and on which screen.
+    fn icon_at(&self, at: &At) -> Option<(isize, Rect)> {
+        (at.slot == Slot::Bar(Island::Apps)).then_some((at.monitor, at.from))
     }
     /// The same for some windows, front to back, and the picture they share.
-    fn turn_to(&mut self, id: &str, w: &[isize]) {
+    fn turn_to(&mut self, id: &str, w: &[isize], icon: Option<(isize, Rect)>) {
+        if self.turn_around(id, w, icon) {
+            return self.close(false);
+        }
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| wins::minimized(w[i]));
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
-                wins::minimize(w[i]);
+                self.places.extend(wins::frame(w[i]).map(|r| (w[i], r)));
+                self.put_away(w[i], icon);
             }
             Some(_) => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
-                wins::activate(*w.last().unwrap());
+                self.call_up(*w.last().unwrap(), icon);
             }
             None => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                wins::activate(w[0]);
+                self.call_up(w[0], icon);
             }
         }
     }

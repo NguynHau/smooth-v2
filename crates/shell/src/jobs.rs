@@ -67,6 +67,8 @@ pub enum Msg {
     Notes(os::notify::Event),
     Tray(os::tray::Event),
     Numbers(os::badges::Numbers),
+    /// The still picture of a window that comes out of its icon is ready, or cannot be had.
+    Still(isize, bool),
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),

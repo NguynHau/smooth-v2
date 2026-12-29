@@ -998,3 +998,5 @@ Tomorrow = 내일
 Click a day, write and press Enter = 날짜를 클릭하고 입력한 뒤 Enter
 Add an exam: Calculus 7:30 = 시험 추가: 미적분 7:30
 Add a deadline: essay 23:59 = 마감 추가: 과제 23:59
+Genie effect = 지니 효과
+Windows pour out of their icon and back into it, unless they fill the screen = 창이 아이콘에서 흘러나오고 되돌아갑니다. 화면을 채운 창은 제외됩니다

@@ -211,6 +211,35 @@ pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
     rect(within(at.0 - w / 2.0, work.x, work.right() - w), within(at.1 - h / 2.0, work.y, work.bottom() - h), w, h)
 }
 
+/// Where a window that was put away comes back to, as far as it can be seen. `size` is that of its last picture, which it
+/// will have again. `last` is where it was seen last, `normal` where Windows says it belongs, with the invisible edges
+/// for grabbing it, and `full` the place of a maximised one. A window that was snapped to a side does not go where Windows
+/// says, so what does not fit the picture is not believed, and `None` is better than a wrong place.
+pub fn comes_back(size: (f32, f32), last: Option<Rect>, normal: Rect, full: Option<Rect>) -> Option<Rect> {
+    let fits = |r: &Rect| (r.w - size.0).abs() <= 2.0 && (r.h - size.1).abs() <= 2.0;
+    if size.0 < 1.0 || size.1 < 1.0 {
+        return None;
+    }
+    // The edges are at the sides and below, all as wide, and there is none above.
+    let (dx, dy) = (normal.w - size.0, normal.h - size.1);
+    let edges = full.is_none() && (0.0..=48.0).contains(&dx) && (dy - dx / 2.0).abs() <= 2.0;
+    if edges {
+        // First, because it may have been moved without us seeing it.
+        return Some(rect(normal.x + (dx / 2.0).floor(), normal.y, size.0, size.1));
+    }
+    last.filter(fits).or(full.filter(fits)).map(|r| rect(r.x, r.y, size.0, size.1))
+}
+
+/// Whether a window at `r` leaves nothing to see of the screen `all`.
+pub fn fills(r: Rect, all: Rect) -> bool {
+    r.x <= all.x + 1.0 && r.y <= all.y + 1.0 && r.right() >= all.right() - 1.0 && r.bottom() >= all.bottom() - 1.0
+}
+
+/// Whether a window at `r` can be seen on the screen `all`, by more than a hair.
+pub fn reaches(r: Rect, all: Rect) -> bool {
+    r.x < all.right() - 1.0 && r.right() > all.x + 1.0 && r.y < all.bottom() - 1.0 && r.bottom() > all.y + 1.0
+}
+
 /// Tight bounding box `(x, y, w, h)` covering `boxes`, clamped to `0..w` and `0..h`.
 /// Empty input yields `(0, 0, 1, 1)` so an input window stays tiny and never spans the screen.
 pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32, i32, i32, i32) {
@@ -328,6 +357,28 @@ mod tests {
         assert_eq!(land((800.0, 600.0), (-1.0, 1399.0), work), rect(-800.0, 800.0, 800.0, 600.0));
         assert_eq!(land((2560.0, 1400.0), (-5.0, 900.0), work), work);
     }
+    #[test]
+    fn a_window_comes_back_to_where_it_was() {
+        // Measured: Windows keeps the place with the invisible edges, the picture is without them.
+        let normal = rect(375.0, 250.0, 875.0, 625.0);
+        let seen = rect(384.0, 250.0, 857.0, 616.0);
+        assert_eq!(comes_back((857.0, 616.0), None, normal, None), Some(seen));
+        // A window that draws its own frame has no such edges.
+        assert_eq!(comes_back((875.0, 625.0), None, normal, None), Some(normal));
+        // Snapped to the left half: only its last place says so.
+        let half = rect(0.0, 0.0, 1024.0, 1152.0);
+        assert_eq!(comes_back((1024.0, 1152.0), Some(half), normal, None), Some(half));
+        assert_eq!(comes_back((1024.0, 1152.0), None, normal, None), None);
+        // It was somewhere else in another size before that.
+        assert_eq!(comes_back((857.0, 616.0), Some(half), normal, None), Some(seen));
+        let work = rect(2048.0, 291.0, 1536.0, 864.0);
+        assert_eq!(comes_back((1536.0, 864.0), None, normal, Some(work)), Some(work));
+        assert_eq!(comes_back((857.0, 616.0), None, normal, Some(work)), None);
+        // Moved with the keyboard since it was seen last.
+        assert_eq!(comes_back((857.0, 616.0), Some(seen.offset(900.0, 0.0)), normal, None), Some(seen));
+        // Never open, so there is no picture.
+        assert_eq!(comes_back((0.0, 0.0), Some(half), normal, None), None);
+    }
     fn it(k: char, w: f32) -> Item<char> {
         Item { kind: k, w }
     }
@@ -440,5 +491,21 @@ mod tests {
         assert_eq!(b, (400, 420, 1120, 660));
         assert!(b.2 < 1920 && b.3 < 1080);
         assert_eq!(input_bounds(&[(-40, 1030, 2000, 1120, 18)], 1920, 1080), (0, 1030, 1920, 50));
+    }
+
+    #[test]
+    fn a_window_beside_a_screen_does_not_reach_it() {
+        let all = rect(2560.0, 364.0, 1920.0, 1080.0);
+        assert!(reaches(rect(2400.0, 500.0, 800.0, 600.0), all), "across the edge");
+        assert!(!reaches(rect(1280.0, 364.0, 1280.0, 1000.0), all), "right at the edge");
+        assert!(!reaches(rect(2700.0, 0.0, 800.0, 300.0), all), "above it");
+    }
+    #[test]
+    fn only_the_whole_screen_is_full() {
+        let all = rect(2560.0, 364.0, 1920.0, 1080.0);
+        assert!(fills(all, all));
+        assert!(fills(all.inset(-8.0, -8.0), all), "edges beyond the screen");
+        assert!(!fills(rect(2560.0, 364.0, 960.0, 1080.0), all), "snapped to a side");
+        assert!(!fills(rect(2700.0, 400.0, 1500.0, 900.0), all));
     }
 }

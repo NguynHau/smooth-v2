@@ -108,6 +108,8 @@ pub enum Tick {
     Haul,
     /// Icons of what is being started hop again.
     Hop,
+    /// A window on its way out of its icon is there, or nearly.
+    Rise,
     Switcher,
     Apps,
     Files,
@@ -373,6 +375,9 @@ pub struct App {
     pub tray_hover: tray::Hover,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
+    pub rise: Option<crate::rise::Rise>,
+    /// Where each window was seen last, for when it comes back.
+    pub places: HashMap<isize, Rect>,
     pub switch_all: Vec<isize>,
     /// The windows by when they were used, the last one first. Also those that are in no list right now, because they
     /// are on another virtual desktop.
@@ -546,6 +551,8 @@ impl App {
             tray_click: None,
             tray_hover: Default::default(),
             starting: vec![],
+            rise: None,
+            places: HashMap::new(),
             switch_all: vec![],
             recent: vec![],
             pasting: None,
@@ -1040,6 +1047,7 @@ impl App {
             }
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
+            Tick::Rise => self.go_on_rising(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
                 self.apps_at = None;
@@ -1678,11 +1686,13 @@ impl App {
                 self.dirty |= topic::APPS;
             }
             Msg::NotSaved(p) => self.not_saved(&p),
+            Msg::Still(h, ok) => self.pictured(h, ok),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
                 self.replace_start();
                 self.look_at_keyboard();
+                self.chosen_on_the_way();
                 if self.game {
                     self.after(Tick::Windows, 40);
                 }
@@ -2112,6 +2122,8 @@ impl App {
         self.after(Tick::Display, 2000);
     }
     pub fn start_over(&mut self) {
+        self.rise_now();
+        self.places.clear();
         self.end_peek();
         (self.shown, self.hover, self.edge, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None, None);
         self.st.keys = None;
@@ -2436,6 +2448,8 @@ impl App {
         // Older windows are at the back.
         let new: Vec<isize> = list.iter().rev().map(|w| w.hwnd).filter(|h| !st.opened.contains(h)).collect();
         st.opened.extend(new);
+        self.places.retain(|h, _| owner.contains_key(h));
+        self.places.extend(list.iter().filter(|w| !w.minimized).filter_map(|w| Some((w.hwnd, wins::frame(w.hwnd)?))));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.recent.retain(|h| wins::exists(*h));
         for h in self.switch_all.clone() {
@@ -3712,6 +3726,7 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        self.rise_now();
         smooth_platform::indicator::stop();
         self.tray_hover.end();
         self.screens.clear();

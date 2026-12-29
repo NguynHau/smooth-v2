@@ -462,6 +462,8 @@ pub struct Look {
     pub animations: Animations,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
+    /// Windows pour out of their icon and back into it, unless they fill the screen.
+    pub genie: bool,
     pub marquee: bool,
     pub saving: Saving,
     pub album_colour: bool,
@@ -1121,6 +1123,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             saving: Saving::Windows,
+            genie: true,
             marquee: true,
             album_colour: true,
         }
