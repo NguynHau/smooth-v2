@@ -766,10 +766,10 @@ impl Bar {
             *keys = keys.iter().map(|k| lasting(k)).filter(|k| seen.insert(k.clone())).collect();
         }
         self.tray_hidden.retain(|k| !self.tray_pins.contains(k));
-        self.distance = if self.distance.is_finite() { self.distance.clamp(0.0, Bar::DISTANCE_MAX).round() } else { 8.0 };
+        self.distance = if self.distance.is_finite() { self.distance.clamp(0.0, Bar::DISTANCE_MAX).round() } else { Bar::default().distance };
         self.growth = if self.growth.is_finite() { self.growth.clamp(Bar::GROWTH_MIN, Bar::GROWTH_MAX) } else { 1.4 };
         self.recent = self.recent.min(Bar::RECENT_MAX);
-        self.icon_size = if self.icon_size.is_finite() { self.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.icon_size = if self.icon_size.is_finite() { self.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { Bar::default().icon_size };
     }
 }
 
@@ -1092,7 +1092,7 @@ impl Default for General {
         Self {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
-            size: 100.0,
+            size: 120.0,
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
@@ -1147,9 +1147,9 @@ impl Default for Bar {
             line: false,
             on_alert: false,
             reserve_space: true,
-            distance: 8.0,
+            distance: 24.0,
             backing: Backing::Off,
-            icon_size: 26.0,
+            icon_size: 25.0,
             magnify: true,
             growth: 1.4,
             hop: true,
@@ -1279,7 +1279,7 @@ impl Default for Alerts {
             screen: TellOn::All,
             codes: true,
             over_full: false,
-            seconds: 6,
+            seconds: 4,
             agents: Agents::Off,
             copilot: Agents::Off,
             opencode: Agents::Off,
@@ -1405,7 +1405,7 @@ impl Config {
             self.general.calendar = Calendar::Gregorian;
         }
         let size = &mut self.general.size;
-        *size = if size.is_finite() { size.clamp(General::SIZE_MIN, General::SIZE_MAX).round() } else { 100.0 };
+        *size = if size.is_finite() { size.clamp(General::SIZE_MIN, General::SIZE_MAX).round() } else { General::default().size };
         self.bar.repair();
         let mut seen = std::collections::HashSet::new();
         self.quick.tiles.retain(|t| seen.insert(*t));
@@ -1795,7 +1795,7 @@ mod tests {
     #[test]
     fn a_size_with_a_name_is_understood() {
         for (raw, is) in
-            [("'small'", 88.0), ("'normal'", 100.0), ("'large'", 114.0), ("'larger'", 130.0), ("'huge'", 100.0), ("85", 85.0), ("92.4", 92.0), ("7", 70.0), ("900", 150.0), ("true", 100.0)]
+            [("'small'", 88.0), ("'normal'", 100.0), ("'large'", 114.0), ("'larger'", 130.0), ("'huge'", 100.0), ("85", 85.0), ("92.4", 92.0), ("7", 70.0), ("900", 150.0), ("true", 120.0)]
         {
             assert_eq!(Config::parse(&format!("[general]\nsize = {raw}")).general.size, is, "size = {raw}");
         }
@@ -1803,7 +1803,7 @@ mod tests {
     }
     #[test]
     fn the_distance_stays_sane() {
-        for (raw, is) in [("20", 20.0), ("-4.0", 0.0), ("90.0", 24.0), ("7.6", 8.0), ("nan", 8.0), ("'lots'", 8.0)] {
+        for (raw, is) in [("20", 20.0), ("-4.0", 0.0), ("90.0", 24.0), ("7.6", 8.0), ("nan", 24.0), ("'lots'", 24.0)] {
             assert_eq!(Config::parse(&format!("[bar]\ndistance = {raw}")).bar.distance, is, "distance = {raw}");
         }
     }

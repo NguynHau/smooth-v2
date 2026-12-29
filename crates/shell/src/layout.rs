@@ -279,7 +279,10 @@ mod tests {
     use smooth_platform::stats::{Disk, Stats};
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h, rest: None }, State::new(Default::default(), look))
+        let mut st = State::new(Default::default(), look);
+        // The bar is as far from the edges as panels are, whatever is usual.
+        st.cfg.bar.distance = MARGIN;
+        (Ctx { apps: 0, monitor: 0, w, h, rest: None }, st)
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()

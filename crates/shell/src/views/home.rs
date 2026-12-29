@@ -853,7 +853,7 @@ mod tests {
     fn a_new_event_can_be_typed_on_a_low_screen() {
         let easel = Easel::new();
         let mut st = state();
-        st.cfg.home.calendar = true;
+        (st.cfg.home.calendar, st.cfg.bar.distance) = (true, 8.0);
         // Six weeks, and more on that day than is ever shown.
         st.day = smooth_core::date::Date::new(2026, 8, 14);
         st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
