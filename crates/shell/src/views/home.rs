@@ -3,21 +3,26 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{countdown, minutes, part, Part};
+use smooth_core::color::{Color, Palette};
+use smooth_core::date::{countdown, minutes, part, Date, Part};
+use smooth_core::holidays::{self, Of};
 use smooth_core::i18n::{capital, pair, tr, weekday_short};
 use smooth_core::stash::StashKind;
+use smooth_core::store::Kind as Sort;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
-const PAD: f32 = 18.0;
+pub const PAD: f32 = 18.0;
 /// The list under the tabs, with three notifications in it, and with six.
 const LIST: f32 = 186.0;
 const LIST_MOST: f32 = 406.0;
 /// Shorter than this a list is of no use.
 const SHORT: f32 = 120.0;
 /// A row in the list of the day, and how many of them show at once.
-const EVENT: f32 = 40.0;
+pub const EVENT: f32 = 40.0;
 const EVENTS: usize = 4;
+/// One name of the chosen day.
+const NAME: f32 = 20.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -217,16 +222,23 @@ pub fn draw(ui: &mut Ui) {
 /// one turns its leaves.
 const WEEKS: usize = 6;
 fn month_events(st: &State, ctx: Ctx) -> (usize, f32) {
-    let rest = PAD + 34.0 + 22.0 + WEEKS as f32 * 40.0 + 8.0 + 8.0 + 40.0 + PAD - 4.0;
+    let names = holidays::on(st.day).len() as f32 * NAME;
+    let rest = PAD + 34.0 + 22.0 + WEEKS as f32 * 40.0 + names + 8.0 + 8.0 + 40.0 + PAD - 4.0;
     let most = ((crate::layout::room(st, ctx) - rest) / EVENT).max(1.0) as usize;
     let n = st.agenda(st.day).len().clamp(1, EVENTS).min(most);
     (n, rest + n as f32 * EVENT)
 }
 pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if st.wide {
+        return super::planner::size(st, ctx);
+    }
     (384.0, month_events(st, ctx).1)
 }
 /// The month on its own, for the clock.
 pub fn month(ui: &mut Ui) {
+    if ui.st.wide {
+        return super::planner::draw(ui);
+    }
     let a = ui.p.area().inset(PAD, PAD);
     calendar(ui, a, month_events(ui.st, ui.ctx).0, Some(WEEKS));
 }
@@ -586,6 +598,9 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
     ui.out.leaves = Some(rect(a.x, a.y, a.w, 34.0 + 22.0 + weeks as f32 * 40.0));
     let mut head = a.cut_top(34.0);
     let step = |n: i64| Act::Day(st.leaf(n, whole));
+    if fixed.is_some() {
+        ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::BIGGER, tr("Bigger calendar"), Act::Wide(true));
+    }
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {
@@ -621,16 +636,16 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
             } else if d == today {
                 ui.p.stroke(q, 12.0, 1.5, c.accent);
             }
-            let col = if on {
-                c.on_accent
-            } else if whole && !(0..len).contains(&(d.days() - from.days())) {
-                c.faint
-            } else {
-                c.text
+            let special = holidays::on(d);
+            let col = match special.first() {
+                _ if on => c.on_accent,
+                _ if whole && !(0..len).contains(&(d.days() - from.days())) => c.faint,
+                Some(h) => day_color(&c, h.of),
+                None => c.text,
             };
             let mut number = rect(q.x, q.y - 1.0, q.w, q.h - 4.0);
             let mut dots = q.bottom() - 6.5;
-            let mut detail = String::new();
+            let mut detail = vec![];
             // The day of the second calendar goes between the two, so that the month needs no more room.
             if let Some(o) = st.second(d) {
                 number.y -= 4.5;
@@ -645,16 +660,23 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
                 // The first of a month says which one it is.
                 let short = if o.first() && ui.p.measure(&o.title, 9.0, 400) <= r.w { &o.title } else { &o.number };
                 ui.center(short, rect(r.x, q.y + 18.0, r.w, 12.0), 9.0, 400, color);
-                detail = o.full.clone();
+                detail.push(o.full.clone());
             }
             ui.center(&st.day_number(d), number, 13.5, 600, col);
-            let n = st.count(d, 3);
-            for k in 0..n {
-                ui.p.circle(q.cx() + (k as f32 - (n as f32 - 1.0) / 2.0) * 5.0, dots, 1.7, if on { c.on_accent } else { c.accent });
+            let kinds = st.kinds(d, 3);
+            for (k, kind) in kinds.iter().enumerate() {
+                let x = q.cx() + (k as f32 - (kinds.len() as f32 - 1.0) / 2.0) * 5.0;
+                ui.p.circle(x, dots, 1.7, if on { c.on_accent } else { kind_color(&c, *kind) });
             }
-            let spot = ui.spot(q, &st.long_date(d), 12.0, Act::Day(d));
+            detail.extend(special.iter().map(holidays::Holiday::name));
+            let spot = ui.spot(q, &st.long_date(d), 12.0, Act::AddTo(d));
             spot.role = Role::Radio(on);
-            spot.detail = detail;
+            spot.detail = detail.join(", ");
+        }
+    }
+    if fixed.is_some() {
+        for h in holidays::on(st.day) {
+            ui.text(&h.name(), a.cut_top(NAME).inset(4.0, 0.0), 12.5, 600, day_color(&c, h.of));
         }
     }
     a.cut_top(8.0);
@@ -668,6 +690,33 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
 }
 
+pub fn kind_color(c: &Palette, k: Sort) -> Color {
+    match k {
+        Sort::Event => c.accent,
+        Sort::Exam => c.bad,
+        Sort::Deadline => c.warn,
+    }
+}
+pub fn day_color(c: &Palette, of: Of) -> Color {
+    match of {
+        Of::VietNam => c.bad,
+        Of::World => c.good,
+        Of::Maths => c.accent,
+    }
+}
+/// When what is planned on a day is there, and whether that is all day.
+pub fn times(st: &State, day: Date, list: &[Entry]) -> Vec<(bool, String)> {
+    list.iter()
+        .map(|(start, end, _, _, own, _)| match part(*start, *end, day) {
+            Part::Whole => (true, tr("All day").into()),
+            // One of your own without a time is kept at midnight.
+            Part::From(0) if own.is_some() => (true, tr("All day").into()),
+            Part::From(m) => (false, st.clock(m)),
+            Part::Until(m) => (false, format!("– {}", st.clock(m))),
+        })
+        .collect()
+}
+
 /// Where a row of the list of the day is.
 pub fn day_row(w: f32, i: usize) -> Rect {
     rect(0.0, i as f32 * EVENT, w, EVENT)
@@ -676,23 +725,14 @@ pub fn day_row(w: f32, i: usize) -> Rect {
 pub fn day(ui: &mut Ui) {
     let (st, c, w) = (ui.st, ui.c, ui.p.area().w);
     let list = st.agenda(st.day);
-    let times: Vec<(bool, String)> = list
-        .iter()
-        .map(|(start, end, _, _, own, _)| match part(*start, *end, st.day) {
-            Part::Whole => (true, tr("All day").into()),
-            // One of your own without a time is kept at midnight.
-            Part::From(0) if own.is_some() => (true, tr("All day").into()),
-            Part::From(m) => (false, st.clock(m)),
-            Part::Until(m) => (false, format!("– {}", st.clock(m))),
-        })
-        .collect();
+    let times = times(st, st.day, &list);
     // The titles stay in line, also behind a long time.
     let wide = times.iter().map(|t| ui.p.measure(&t.1, 12.5, 600) + 8.0).fold(62.0, f32::max);
     for (i, ((_, end, title, place, own, link), (all_day, when))) in list.iter().zip(&times).enumerate() {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
         let past = st.day < st.today() || !all_day && *end < st.now;
-        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
+        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { own.map_or(c.accent, |k| kind_color(&c, st.own[k].kind)) });
         r.cut_left(18.0);
         ui.text(when, r.cut_left(wide), 12.5, 600, c.dim);
         if let Some(k) = own {
@@ -765,6 +805,7 @@ mod tests {
     #[test]
     fn the_list_grows_with_what_waits_in_it() {
         let mut st = state();
+        st.cfg.home.calendar = true;
         let list = |st: &State, h: f32| parts(st, screen(h)).list.unwrap();
         let few = size(&st, screen(1080.0)).1;
         assert_eq!(list(&st, 1080.0), LIST);
@@ -781,7 +822,8 @@ mod tests {
     fn every_event_of_a_full_day_can_be_reached() {
         let easel = Easel::new();
         let mut st = state();
-        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
+        st.cfg.home.calendar = true;
+        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), kind: smooth_core::store::Kind::Event }).collect();
         let ctx = screen(1080.0);
         let (list, total) = easel.draw(&st, ctx, size(&st, ctx), draw).day.unwrap();
         assert_eq!((list.h, total), (4.0 * EVENT, 7.0 * EVENT));
@@ -811,9 +853,10 @@ mod tests {
     fn a_new_event_can_be_typed_on_a_low_screen() {
         let easel = Easel::new();
         let mut st = state();
+        st.cfg.home.calendar = true;
         // Six weeks, and more on that day than is ever shown.
         st.day = smooth_core::date::Date::new(2026, 8, 14);
-        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
+        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), kind: smooth_core::store::Kind::Event }).collect();
         st.track = Some(smooth_platform::media::Track {
             app: String::new(),
             title: "Song".into(),

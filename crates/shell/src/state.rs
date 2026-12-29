@@ -16,7 +16,7 @@ use smooth_core::lyrics::{self, Line};
 use smooth_core::release::{Release, Version};
 use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::stash::{Sort, Stash};
-use smooth_core::store::{OwnEvent, ScreenTime, Todo};
+use smooth_core::store::{Kind, OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::{Aside, Task};
 use smooth_core::usage::Plan;
 use smooth_platform as os;
@@ -332,6 +332,11 @@ pub enum Act {
     Day(Date),
     Forecast(usize),
     Month,
+    /// A day, ready to write something down for it.
+    AddTo(Date),
+    /// The calendar of the clock with room for what is planned.
+    Wide(bool),
+    Kind(Kind),
     EventDelete(usize),
     Field(Field),
     Submit(Field),
@@ -746,6 +751,9 @@ pub struct State {
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
+    /// The calendar of the clock is the big one, and what is added there.
+    pub wide: bool,
+    pub kind: Kind,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -943,6 +951,8 @@ impl State {
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
+            wide: false,
+            kind: Kind::Event,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -1466,10 +1476,10 @@ impl State {
         let (a, b) = (day.at(0), day.add(1).at(0));
         (self.events.iter().filter(move |e| e.start < b && e.end.max(e.start + 1) > a), self.own.iter().enumerate().filter(move |(_, e)| e.start >= a && e.start < b))
     }
-    /// How many that are, for the dots under a day. More than `most` are not counted.
-    pub fn count(&self, day: Date, most: usize) -> usize {
+    /// What kinds of things there are on one day, up to so many. Those of the calendars have none of their own.
+    pub fn kinds(&self, day: Date, most: usize) -> Vec<Kind> {
         let (events, own) = self.planned(day);
-        events.map(drop).chain(own.map(drop)).take(most).count()
+        events.map(|_| Kind::Event).chain(own.map(|(_, e)| e.kind)).take(most).collect()
     }
     /// Events of one day, own ones included, in order.
     pub fn agenda(&self, day: Date) -> Vec<Entry> {
@@ -1734,7 +1744,7 @@ pub mod tests {
         assert!(st.between_songs(None, false) && !st.between_songs(Some(&track("a", true)), false));
         assert!(!st.between_songs(Some(&paused), false), "the song stays in the pill anyway");
         st.now = Date::new(2026, 12, 24).at(14 * 60 + 30);
-        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600 }];
+        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600, kind: Kind::Event }];
         assert!(st.between_songs(Some(&paused), false));
         assert!(!st.between_songs(Some(&paused), true) && !st.between_songs(Some(&other), false));
     }
@@ -1852,21 +1862,21 @@ pub mod tests {
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        assert_eq!(st.count(d, 3), 0);
+        assert_eq!(st.kinds(d, 3).len(), 0);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true, link: None }];
         for day in [d, d.add(1)] {
             let v = st.agenda(day);
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
-        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60) }).collect();
-        assert_eq!([st.count(d, 3), st.count(d, 9), st.count(d.add(1), 3), st.count(d.add(2), 3)], [3, 6, 1, 0]);
+        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60), kind: Kind::Event }).collect();
+        assert_eq!([st.kinds(d, 3).len(), st.kinds(d, 9).len(), st.kinds(d.add(1), 3).len(), st.kinds(d.add(2), 3).len()], [3, 6, 1, 0]);
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        let own = |title: &str, start| OwnEvent { title: title.into(), start, kind: Kind::Event };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(0), Pill::Next(d.at(15 * 60), "Dentist".into()));

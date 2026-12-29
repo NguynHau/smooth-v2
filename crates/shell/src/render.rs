@@ -19,7 +19,7 @@ use smooth_core::layout::Seat;
 use smooth_core::release::{Note, Release, Version};
 use smooth_core::removal::{Entry, Remove};
 use smooth_core::stash::{Picture, Sort, StashKind};
-use smooth_core::store::{OwnEvent, Todo};
+use smooth_core::store::{Kind, OwnEvent, Todo};
 use smooth_core::tasks::{Aside, Task};
 use smooth_core::usage::{Money, Plan, Window};
 use smooth_core::{rect, Rect};
@@ -206,6 +206,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "calendar" => What::Calendar,
+        "calendar-wide" => {
+            let day = st.today();
+            let own = |t: &str, d, m, kind| OwnEvent { title: t.into(), start: day.add(d).at(m), kind };
+            st.own.extend([own("Calculus", 6, 450, Kind::Exam), own("Algebra", 14, 810, Kind::Exam), own("Essay", 1, 1439, Kind::Deadline), own("Trip", 9, 0, Kind::Event)]);
+            (st.wide, st.kind) = (true, Kind::Exam);
+            What::Calendar
+        }
         "month" => {
             st.month = true;
             st.tab = Tab::Todo;
@@ -1158,7 +1165,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false, link: None };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30), kind: Kind::Event }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

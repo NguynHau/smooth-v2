@@ -1201,17 +1201,7 @@ impl Default for QuickCfg {
 }
 impl Default for Status {
     fn default() -> Self {
-        Self {
-            seconds: false,
-            date: DateShows::Day,
-            two_lines: false,
-            calendar: true,
-            hidden: vec![],
-            battery_percent: Percentage::Always,
-            devices: false,
-            keyboard: Shows::Auto,
-            keyboard_pill: true,
-        }
+        Self { seconds: false, date: DateShows::Day, two_lines: false, calendar: true, hidden: vec![], battery_percent: Percentage::Always, devices: false, keyboard: Shows::Auto, keyboard_pill: true }
     }
 }
 impl Default for PillCfg {

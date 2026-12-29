@@ -5,6 +5,7 @@ pub mod home;
 pub mod marks;
 pub mod menu;
 pub mod note;
+pub mod planner;
 pub mod quick;
 pub mod settings;
 pub mod start;
@@ -186,6 +187,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Note => (st.toast.as_ref().map_or(String::new(), |t| format!("note{}{}", t.note.id, t.note.title)), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
+        What::Calendar => (format!("calendar{}", st.wide), String::new()),
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.

@@ -97,6 +97,12 @@ pub fn vietnamese(day: Date) -> Day {
     Day { number: d.to_string(), title: format!("1/{month}"), digits: full.clone(), year: String::new(), month, full }
 }
 
+/// The same as numbers: the day, the month, and whether that is the second one with its number.
+pub fn moon(day: Date) -> (u8, u8, bool) {
+    let m = lunar(day.days(), 7.0);
+    ((day.days() - m.first + 1) as u8, m.number as u8, m.leap)
+}
+
 /// Days are counted from 1970.
 struct Month {
     first: i64,
