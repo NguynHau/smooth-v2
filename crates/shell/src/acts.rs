@@ -14,7 +14,7 @@ use smooth_core::layout::Seat;
 use smooth_core::removal::Remove;
 use smooth_core::start::{StartPins, Tile};
 use smooth_core::stash::StashKind;
-use smooth_core::store::{Kind, OwnEvent, Todo};
+use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
 use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
@@ -483,10 +483,6 @@ impl App {
             Act::Wide(on) => {
                 self.st.wide = on;
                 self.show_focus(None);
-                self.dirty |= topic::VIEW;
-            }
-            Act::Kind(k) => {
-                self.st.kind = k;
                 self.dirty |= topic::VIEW;
             }
             Act::Forecast(n) => {
@@ -1044,9 +1040,7 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        // Only the big calendar shows which kind is chosen.
-                        let kind = if f == Field::Agenda && self.st.wide { self.st.kind } else { Kind::Event };
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)), kind });
+                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
                         self.events_changed();
                         if f == Field::Todo {
                             if !self.st.cfg.home.calendar {

@@ -3,12 +3,11 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::date::{countdown, minutes, part, Date, Part};
-use smooth_core::holidays::{self, Of};
+use smooth_core::holidays::{self, Holiday};
 use smooth_core::i18n::{capital, pair, tr, weekday_short};
 use smooth_core::stash::StashKind;
-use smooth_core::store::Kind as Sort;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
@@ -640,7 +639,7 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
             let col = match special.first() {
                 _ if on => c.on_accent,
                 _ if whole && !(0..len).contains(&(d.days() - from.days())) => c.faint,
-                Some(h) => day_color(&c, h.of),
+                Some(h) => day_color(&c, h),
                 None => c.text,
             };
             let mut number = rect(q.x, q.y - 1.0, q.w, q.h - 4.0);
@@ -663,20 +662,19 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
                 detail.push(o.full.clone());
             }
             ui.center(&st.day_number(d), number, 13.5, 600, col);
-            let kinds = st.kinds(d, 3);
-            for (k, kind) in kinds.iter().enumerate() {
-                let x = q.cx() + (k as f32 - (kinds.len() as f32 - 1.0) / 2.0) * 5.0;
-                ui.p.circle(x, dots, 1.7, if on { c.on_accent } else { kind_color(&c, *kind) });
+            let n = st.count(d, 3);
+            for k in 0..n {
+                ui.p.circle(q.cx() + (k as f32 - (n as f32 - 1.0) / 2.0) * 5.0, dots, 1.7, if on { c.on_accent } else { c.accent });
             }
-            detail.extend(special.iter().map(holidays::Holiday::name));
+            detail.extend(special.iter().map(Holiday::name));
             let spot = ui.spot(q, &st.long_date(d), 12.0, Act::AddTo(d));
             spot.role = Role::Radio(on);
             spot.detail = detail.join(", ");
         }
     }
     if fixed.is_some() {
-        for h in holidays::on(st.day) {
-            ui.text(&h.name(), a.cut_top(NAME).inset(4.0, 0.0), 12.5, 600, day_color(&c, h.of));
+        for h in &holidays::on(st.day) {
+            ui.text(&h.name(), a.cut_top(NAME).inset(4.0, 0.0), 12.5, 600, day_color(&c, h));
         }
     }
     a.cut_top(8.0);
@@ -690,18 +688,20 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
 }
 
-pub fn kind_color(c: &Palette, k: Sort) -> Color {
-    match k {
-        Sort::Event => c.accent,
-        Sort::Exam => c.bad,
-        Sort::Deadline => c.warn,
-    }
-}
-pub fn day_color(c: &Palette, of: Of) -> Color {
-    match of {
-        Of::VietNam => c.bad,
-        Of::World => c.good,
-        Of::Maths => c.accent,
+/// Holidays are orange and birthdays blue, whatever the accent is. A contrast theme has colours of its own.
+pub fn day_color(c: &Palette, h: &Holiday) -> Color {
+    match (h.birthday(), c.dark) {
+        (birthday, _) if c.edge.is_some() => {
+            if birthday {
+                c.accent
+            } else {
+                c.text
+            }
+        }
+        (true, true) => rgb(0x60a5fa),
+        (true, false) => rgb(0x2563eb),
+        (false, true) => rgb(0xfb923c),
+        (false, false) => rgb(0xc2410c),
     }
 }
 /// When what is planned on a day is there, and whether that is all day.
@@ -732,7 +732,7 @@ pub fn day(ui: &mut Ui) {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
         let past = st.day < st.today() || !all_day && *end < st.now;
-        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { own.map_or(c.accent, |k| kind_color(&c, st.own[k].kind)) });
+        ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
         ui.text(when, r.cut_left(wide), 12.5, 600, c.dim);
         if let Some(k) = own {
@@ -823,7 +823,7 @@ mod tests {
         let easel = Easel::new();
         let mut st = state();
         st.cfg.home.calendar = true;
-        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), kind: smooth_core::store::Kind::Event }).collect();
+        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
         let ctx = screen(1080.0);
         let (list, total) = easel.draw(&st, ctx, size(&st, ctx), draw).day.unwrap();
         assert_eq!((list.h, total), (4.0 * EVENT, 7.0 * EVENT));
@@ -856,7 +856,7 @@ mod tests {
         st.cfg.home.calendar = true;
         // Six weeks, and more on that day than is ever shown.
         st.day = smooth_core::date::Date::new(2026, 8, 14);
-        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), kind: smooth_core::store::Kind::Event }).collect();
+        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
         st.track = Some(smooth_platform::media::Track {
             app: String::new(),
             title: "Song".into(),

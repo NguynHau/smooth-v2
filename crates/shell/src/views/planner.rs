@@ -1,5 +1,5 @@
 //! The calendar made bigger: the month with what is in it, and beside it the chosen day.
-use super::home::{day_color, kind_color, times, EVENT, PAD};
+use super::home::{day_color, times, EVENT, PAD};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -7,7 +7,7 @@ use smooth_core::color::Color;
 use smooth_core::date::Date;
 use smooth_core::holidays;
 use smooth_core::i18n::{capital, pair, plural, tr, weekday_short};
-use smooth_core::store::{ahead, Kind as Sort};
+use smooth_core::store::ahead;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 1200.0;
@@ -84,7 +84,7 @@ fn cell(ui: &mut Ui, q: Rect, d: Date, here: bool) {
     let col = match special.first() {
         _ if d == st.today() => c.on_accent,
         _ if !here => c.faint,
-        Some(h) => day_color(&c, h.of),
+        Some(h) => day_color(&c, h),
         None => c.text,
     };
     ui.center(&st.day_number(d), number, 13.5, 600, col);
@@ -99,12 +99,12 @@ fn cell(ui: &mut Ui, q: Rect, d: Date, here: bool) {
     }
 
     // What the user has written comes right after the first name of the day, so that it is not what is left out.
-    let mut names = special.iter().map(|h| Line::Holiday(h.name(), day_color(&c, h.of)));
+    let mut names = special.iter().map(|h| Line::Holiday(h.name(), day_color(&c, h)));
     let mut lines: Vec<Line> = names.next().into_iter().collect();
     let agenda = st.agenda(d);
     for (e, (whole, when)) in agenda.iter().zip(times(st, d, &agenda)) {
         let text = if whole { e.2.clone() } else { format!("{when} {}", e.2) };
-        lines.push(Line::Event(text, e.4.map_or(c.accent, |i| kind_color(&c, st.own[i].kind))));
+        lines.push(Line::Event(text, c.accent));
     }
     lines.extend(names);
     let room = (a.h / LINE) as usize;
@@ -146,37 +146,30 @@ fn day(ui: &mut Ui, r: Rect) {
     if let Some(o) = st.second(st.day) {
         ui.text(&pair(super::settings::calendar_name(st.cfg.general.second_calendar), &o.full), a.cut_top(20.0), 12.5, 400, c.dim);
     }
-    for h in holidays::on(st.day) {
+    for h in &holidays::on(st.day) {
         let mut r = a.cut_top(22.0);
-        let col = day_color(&c, h.of);
+        let col = day_color(&c, h);
         ui.p.circle(r.x + 4.0, r.cy(), 3.0, col);
         r.cut_left(14.0);
         ui.text(&h.name(), r, 12.5, 600, col);
     }
     a.cut_top(10.0);
-    let kinds = [(Sort::Event, tr("Event")), (Sort::Exam, tr("Exam")), (Sort::Deadline, tr("Deadline"))];
-    ui.segments(a.cut_top(34.0), &kinds.map(|(k, name)| (name.to_string(), k == st.kind, Act::Kind(k))));
-    a.cut_top(8.0);
-    let hint = match st.kind {
-        Sort::Event if st.day == st.today() => tr("Add to today: lunch 13:00"),
-        Sort::Event => tr("Add to this day: lunch 13:00"),
-        Sort::Exam => tr("Add an exam: Calculus 7:30"),
-        Sort::Deadline => tr("Add a deadline: essay 23:59"),
-    };
+    let hint = if st.day == st.today() { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
     a.cut_top(10.0);
 
-    let next = ahead(&st.own, st.now);
+    // The chosen day has its own list above.
+    let all = st.own.iter().map(|e| (e.start, e.title.as_str())).chain(st.events.iter().map(|e| (e.start, e.title.as_str())));
+    let next = ahead(all.filter(|e| Date::of(e.0) != st.day), st.now);
     let next = &next[..next.len().min(3)];
     if !next.is_empty() {
         let mut b = a.cut_bottom(26.0 + 40.0 * next.len() as f32);
         a.cut_bottom(8.0);
         ui.text(tr("Coming up"), b.cut_top(26.0), 12.5, 600, c.dim);
-        for e in next {
+        for (start, title) in next {
             let q = b.cut_top(40.0).inset(0.0, 2.0);
-            let d = Date::of(e.start);
-            let col = kind_color(&c, e.kind);
-            ui.p.fill(q, 11.0, col.alpha(0.16));
+            let d = Date::of(*start);
+            ui.p.fill(q, 11.0, c.accent.alpha(0.16));
             let mut r = q.inset(10.0, 0.0);
             let left = match d.days() - st.today().days() {
                 0 => tr("Today").to_string(),
@@ -186,8 +179,8 @@ fn day(ui: &mut Ui, r: Rect) {
             let w = ui.p.measure(&left, 12.0, 600) + 4.0;
             ui.right(&left, r.cut_right(w), 12.0, 600, c.text);
             r.cut_right(8.0);
-            ui.text(&e.title, r, 13.0, 400, c.text);
-            let s = ui.spot(q, &e.title, 11.0, Act::Day(d));
+            ui.text(title, r, 13.0, 400, c.text);
+            let s = ui.spot(q, title, 11.0, Act::Day(d));
             s.detail = format!("{}, {left}", st.long_date(d));
         }
     }

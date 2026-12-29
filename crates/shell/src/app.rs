@@ -23,7 +23,7 @@ use smooth_core::jumps::{has_recent, Group};
 use smooth_core::lyrics::{self, Song};
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
-use smooth_core::store::{self, KeptTimer, Kind};
+use smooth_core::store::{self, KeptTimer};
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
@@ -2813,7 +2813,7 @@ impl App {
                     self.st.tab = Tab::Stash;
                 }
                 self.st.day = self.st.today();
-                (self.st.wide, self.st.kind) = (false, Kind::Event);
+                self.st.wide = false;
                 self.st.unfolded = None;
                 self.st.now = util::local_now();
             }

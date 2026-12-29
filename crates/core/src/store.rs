@@ -247,24 +247,13 @@ pub struct Todo {
 pub struct OwnEvent {
     pub title: String,
     pub start: i64,
-    #[serde(default)]
-    pub kind: Kind,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    #[default]
-    Event,
-    Exam,
-    Deadline,
-}
-
-/// The exams and deadlines still ahead, the next one first. One without a time is kept at midnight and lasts all day.
-pub fn ahead(own: &[OwnEvent], now: i64) -> Vec<&OwnEvent> {
+/// What is still ahead of all that, by when it starts, the next one first. What is kept at midnight lasts all day.
+pub fn ahead<'a>(all: impl Iterator<Item = (i64, &'a str)>, now: i64) -> Vec<(i64, &'a str)> {
     let today = Date::of(now).at(0);
-    let mut v: Vec<_> = own.iter().filter(|e| e.kind != Kind::Event && (e.start >= now || e.start == today)).collect();
-    v.sort_by_key(|e| e.start);
+    let mut v: Vec<_> = all.filter(|e| e.0 >= now || e.0 == today).collect();
+    v.sort();
     v
 }
 
@@ -322,20 +311,13 @@ pub fn forget(dir: &Path) {
 mod tests {
     use super::*;
     #[test]
-    fn exams_and_deadlines_ahead() {
-        // As it was before there were kinds.
-        let old: Vec<OwnEvent> = serde_json::from_str(r#"[{"title":"Lunch","start":0}]"#).unwrap();
-        assert_eq!(old[0].kind, Kind::Event);
+    fn what_is_ahead() {
+        // For a while there were kinds of them.
+        let old: Vec<OwnEvent> = serde_json::from_str(r#"[{"title":"Calculus","start":0,"kind":"exam"}]"#).unwrap();
+        assert_eq!((old.len(), old[0].title.as_str()), (1, "Calculus"));
         let d = Date::new(2026, 12, 29);
-        let own = |title: &str, start, kind| OwnEvent { title: title.into(), start, kind };
-        let v = [
-            own("later", d.add(9).at(450), Kind::Exam),
-            own("over", d.at(450), Kind::Exam),
-            own("today", d.at(0), Kind::Deadline),
-            own("lunch", d.at(780), Kind::Event),
-            own("tonight", d.at(1439), Kind::Deadline),
-        ];
-        let names: Vec<_> = ahead(&v, d.at(600)).iter().map(|e| e.title.as_str()).collect();
+        let v = [(d.add(9).at(450), "later"), (d.at(450), "over"), (d.at(0), "today"), (d.at(1439), "tonight")];
+        let names: Vec<_> = ahead(v.into_iter(), d.at(600)).into_iter().map(|e| e.1).collect();
         assert_eq!(names, ["today", "tonight", "later"]);
     }
     #[test]

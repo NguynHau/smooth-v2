@@ -4,20 +4,15 @@ use crate::date::Date;
 use crate::i18n::tr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Of {
-    VietNam,
-    World,
-    Maths,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Holiday {
-    pub of: Of,
     name: &'static str,
     /// Whose birthday it is.
     who: Option<&'static str>,
 }
 impl Holiday {
+    pub fn birthday(&self) -> bool {
+        self.who.is_some()
+    }
     pub fn name(&self) -> String {
         match self.who {
             Some(who) => tr(self.name).replace("{}", who),
@@ -97,32 +92,32 @@ fn easter(y: i32) -> Date {
 pub fn on(d: Date) -> Vec<Holiday> {
     let mut v = Vec::new();
     let (day, month, leap) = moon(d);
-    let mut add = |of, name, who| v.push(Holiday { of, name, who });
+    let mut add = |name, who| v.push(Holiday { name, who });
     let found = |days: &'static [Day], m: u8, n: u8| days.iter().filter(move |x| (x.0, x.1) == (m, n)).map(|x| x.2);
     // A month that comes twice has its festivals the first time.
     if !leap {
-        found(&MOON, month, day).for_each(|n| add(Of::VietNam, n, None));
+        found(&MOON, month, day).for_each(|n| add(n, None));
     }
     // The last month has 29 or 30 days.
     if month == 12 && day >= 29 && moon(d.add(1)).1 == 1 {
-        add(Of::VietNam, "Lunar New Year's Eve", None);
+        add("Lunar New Year's Eve", None);
     }
-    found(&VIET_NAM, d.m, d.d).for_each(|n| add(Of::VietNam, n, None));
+    found(&VIET_NAM, d.m, d.d).for_each(|n| add(n, None));
     if d.y >= 2026 && (d.m, d.d) == (11, 24) {
-        add(Of::VietNam, "Viet Nam Culture Day", None);
+        add("Viet Nam Culture Day", None);
     }
-    found(&WORLD, d.m, d.d).for_each(|n| add(Of::World, n, None));
+    found(&WORLD, d.m, d.d).for_each(|n| add(n, None));
     if d.weekday() == 6 {
         // Which Sunday of the month it is.
         match (d.m, d.d.div_ceil(7)) {
-            (5, 2) => add(Of::World, "Mother's Day", None),
-            (6, 3) => add(Of::World, "Father's Day", None),
-            (3 | 4, _) if d == easter(d.y) => add(Of::World, "Easter", None),
+            (5, 2) => add("Mother's Day", None),
+            (6, 3) => add("Father's Day", None),
+            (3 | 4, _) if d == easter(d.y) => add("Easter", None),
             _ => {}
         }
     }
-    found(&MATHS, d.m, d.d).for_each(|n| add(Of::Maths, n, None));
-    found(&BORN, d.m, d.d).for_each(|n| add(Of::Maths, "Birthday of {}", Some(n)));
+    found(&MATHS, d.m, d.d).for_each(|n| add(n, None));
+    found(&BORN, d.m, d.d).for_each(|n| add("Birthday of {}", Some(n)));
     v
 }
 
