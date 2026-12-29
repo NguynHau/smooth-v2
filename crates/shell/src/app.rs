@@ -303,6 +303,8 @@ pub struct App {
     pub peeked: Option<isize>,
     /// Where it is, on which input window.
     pub pointer: Option<(isize, f32, f32)>,
+    /// The screen whose apps lean towards the pointer.
+    pub magnified: Option<isize>,
     /// Where the last event had it, on the desktop.
     pub last: (i32, i32),
     /// Cursor position when the switcher opened; hover selection waits until it moves.
@@ -509,6 +511,7 @@ impl App {
             dropping: false,
             peeked: None,
             pointer: None,
+            magnified: None,
             last: (0, 0),
             switch_cursor: None,
             opened: None,
@@ -2702,10 +2705,8 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
-            What::Weather | What::Calendar | What::Quick(_) => Island::Status,
-            What::Start if floats(&self.st, &what) => Island::Apps,
             What::Windows(_) => Island::Apps,
-            _ => Island::Pill,
+            w => crate::overlay::panel_owner(w).unwrap_or(Island::Pill),
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;

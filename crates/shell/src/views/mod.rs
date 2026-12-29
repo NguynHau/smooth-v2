@@ -17,6 +17,8 @@ pub mod widgets;
 use crate::state::*;
 use crate::ui::{Ctx, Ui};
 use smooth_compose::painter::Shared;
+use smooth_core::config::{Edge, Island};
+use smooth_core::rect;
 
 /// Parts of the state. A view is painted again only when one of its parts changed.
 pub mod topic {
@@ -201,8 +203,25 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     Key { shell, content }
 }
 
+/// The island whose own buttons are still there while it is this panel, along the edge of the screen: from there one gets to
+/// another part of it, or back.
+fn buttons(st: &State, monitor: isize, w: &What) -> Option<Island> {
+    crate::overlay::grown_from(st, monitor, w).filter(|i| matches!(i, Island::Apps | Island::Status))
+}
+
+/// The parts of the state that a view shows on that screen, with the buttons along its edge.
+pub fn shows(st: &State, monitor: isize, w: &What) -> u32 {
+    topics(w) | buttons(st, monitor, w).map_or(0, |i| topics(&What::Island(i)))
+}
+
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
+    let Some(i) = buttons(st, ctx.monitor, w) else { return own_size(st, sh, ctx, w) };
+    let row = bar::size(st, sh, ctx, i);
+    let own = own_size(st, sh, Ctx { h: ctx.h - row.1, ..ctx }, w);
+    (own.0.max(row.0), own.1 + row.1)
+}
+fn own_size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
@@ -249,6 +268,27 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
+    let ctx = ui.ctx;
+    if let Some(r) = ctx.rest.filter(|_| *w != What::Shot && crate::overlay::grown_from(ui.st, ctx.monitor, w).is_some()) {
+        // Where the island was, a click makes the panel an island again. Whatever else is there lies on top.
+        let r = rect(0.0, r.y, ui.area.w, r.h);
+        ui.spot(r, smooth_core::i18n::tr("Close"), 0.0, Act::Close).glow = None;
+    }
+    let row = buttons(ui.st, ctx.monitor, w).map(|i| {
+        let r = if ui.st.cfg.bar.edge == Edge::Bottom { ui.area.cut_bottom(bar::H) } else { ui.area.cut_top(bar::H) };
+        (i, ctx.rest.unwrap_or(r))
+    });
+    if row.is_some() {
+        ui.ctx.h -= bar::H;
+    }
+    view(ui, w);
+    ui.ctx = ctx;
+    // These come and go, and the focus is kept by number.
+    if let Some((i, r)) = row {
+        bar::row(ui, i, r);
+    }
+}
+fn view(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
@@ -299,6 +339,47 @@ pub fn body(ui: &mut Ui, w: &What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_click_where_the_island_was_closes_the_panel() {
+        use windows::Win32::System::WinRT::*;
+        // The compositor wants one on its thread.
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        for edge in [Edge::Bottom, Edge::Top] {
+            (st.cfg.bar.edge, st.cfg.search.start_at) = (edge, smooth_core::config::StartAt::Pill);
+            for w in [What::Home, What::Start, What::Calendar, What::Quick(Quick::Main), What::Widget(Island::Memory)] {
+                let mut ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0, rest: None };
+                let grown = crate::overlay::grown_from(&st, 0, &w).map(|i| (i, size(&st, &gfx.shared, ctx, &w)));
+                let places = crate::layout::islands(&st, &gfx.shared, &mut ctx, grown);
+                let r = places.iter().find(|p| Some(p.0) == grown.map(|g| g.0)).unwrap().1;
+                let rest = ctx.rest.unwrap();
+                let mut out = Default::default();
+                gfx.offscreen(r.w.ceil() as u32, r.h.ceil() as u32, 1.0, |p| {
+                    let mut ui = Ui::new(p, &st, ctx);
+                    draw(&mut ui, &w);
+                    out = ui.done();
+                })
+                .unwrap();
+                let hit = |x: f32, y: f32| out.spots.iter().rposition(|s| s.r.contains(x, y)).map(|i| &out.spots[i].act);
+                // At the very edge, all along the panel.
+                let y = if edge == Edge::Bottom { r.h - 1.0 } else { 1.0 };
+                for x in [1.0, r.w / 2.0, r.w - 1.0] {
+                    assert!(matches!(hit(x, y), Some(Act::Close)), "{w:?} at {edge:?}");
+                }
+                if let Some(i) = buttons(&st, 0, &w) {
+                    // Its own buttons are on it, at the same place, and nothing else reaches there.
+                    let row: Vec<_> = out.spots.iter().filter(|s| s.r.y >= rest.y && s.r.bottom() <= rest.bottom()).collect();
+                    assert_eq!(row.iter().filter(|s| matches!(s.act, Act::Toggle(_))).count(), if i == Island::Status { 2 } else { 1 });
+                    if let Some((a, _)) = out.body {
+                        assert!(a.bottom() <= rest.y || a.y >= rest.bottom());
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn only_the_list_changes_under_the_same_chrome() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

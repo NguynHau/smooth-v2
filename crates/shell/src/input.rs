@@ -406,12 +406,10 @@ impl App {
             }
             self.edge = edge;
         }
-        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_apps = at.filter(|at| matches!(hit, Some((_, Slot::Bar(Island::Apps), _))) && self.screens[n].on_apps(&self.st, *at));
+        self.lean(n, over_apps);
         self.point_at_tray(n, hit, at);
         if hit == self.hover {
-            if let (true, Some(at)) = (over_apps, at) {
-                self.screens[n].lens_to(at);
-            }
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
@@ -423,18 +421,12 @@ impl App {
                 if let Slot::Bar(i) = slot {
                     self.screens[k].lift(i, false, self.motion);
                 }
-                if slot == Slot::Bar(Island::Apps) {
-                    self.screens[k].magnify(None, self.motion);
-                }
             }
         }
         if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
             if let (Slot::Bar(i), true) = (slot, was.is_none_or(|w| (w.0, w.1) != (win, slot))) {
                 self.screens[n].lift(i, true, self.motion);
-            }
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
-                self.screens[n].magnify(at, self.motion);
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
@@ -513,6 +505,20 @@ impl App {
         let (Some((icon, r)), Some((x, y))) = (icon, at) else { return self.tray_hover.end() };
         let (x, y, place) = self.screens[n].on_desktop((x, y), r);
         self.tray_hover.to(icon, x, y, place);
+    }
+
+    /// The apps of screen `n` grow towards the pointer, or no longer.
+    fn lean(&mut self, n: usize, at: Option<(f32, f32)>) {
+        let win = self.screens[n].input;
+        let was = std::mem::replace(&mut self.magnified, at.map(|_| win));
+        if let Some(k) = was.filter(|w| at.is_none() || *w != win).and_then(|w| self.index(w)) {
+            self.screens[k].magnify(None, self.motion);
+        }
+        match at {
+            Some(at) if was == Some(win) => self.screens[n].lens_to(at),
+            Some(_) => self.screens[n].magnify(at, self.motion),
+            None => {}
+        }
     }
 
     /// Tooltips, and pictures of an app's windows when pointing at it.
@@ -834,7 +840,7 @@ impl App {
                         self.act(act, at);
                     }
                     Button::Middle => match spot.act {
-                        Act::App(id) if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
+                        Act::App(id) if slot == Slot::Bar(Island::Apps) && self.screens[n].on_apps(&self.st, (x, y)) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
                         Act::One(_, w) if self.st.cfg.bar.middle_click_closes => self.act(Act::CloseWindow(w), at),
                         Act::App(id) | Act::One(id, _) => self.act(Act::NewWindow(id), at),
                         Act::Window(w) | Act::CloseWindow(w) => self.close_window(w),
@@ -2234,7 +2240,7 @@ impl App {
         if files && matches!(on, Some(Act::Url(to)) if to == crate::views::bar::BIN) {
             return Some(Goal::Bin);
         }
-        if load == Load::Programs && slot == Slot::Bar(Island::Apps) && !self.st.cfg.bar.locked {
+        if load == Load::Programs && slot == Slot::Bar(Island::Apps) && self.screens[n].on_apps(&self.st, (x, y)) && !self.st.cfg.bar.locked {
             let s = self.screens[n].surface(slot)?;
             let along = |p: (f32, f32)| self.screens[n].edge.turn(p).0;
             let at = along((x - s.rect.x, y - s.rect.y));

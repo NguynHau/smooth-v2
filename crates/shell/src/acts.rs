@@ -147,7 +147,7 @@ impl App {
             // The menu has the keyboard at the moment.
             Act::Keyboard(id) => self.type_with(if self.before != 0 { self.before } else { wins::foreground() }, id),
 
-            Act::App(id) if at.slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.several == Several::Show && self.windows_of(&id, at.monitor).len() > 1 => {
+            Act::App(id) if self.icon_at(&at).is_some() && self.st.cfg.bar.several == Several::Show && self.windows_of(&id, at.monitor).len() > 1 => {
                 let w = What::Windows(id);
                 // Those that pointing has brought stay with the first click.
                 if self.is_open(&w, at.monitor) && !self.soft {
@@ -813,7 +813,9 @@ impl App {
     }
     /// Where the icon on the bar is that was clicked, and on which screen.
     fn icon_at(&self, at: &At) -> Option<(isize, Rect)> {
-        (at.slot == Slot::Bar(Island::Apps)).then_some((at.monitor, at.from))
+        // One in a panel that has grown from there is gone with that.
+        let there = at.slot == Slot::Bar(Island::Apps) && self.screen(at.monitor).is_some_and(|s| s.on_apps(&self.st, at.from.center_point()));
+        there.then_some((at.monitor, at.from))
     }
     /// The same for some windows, front to back, and the picture they share.
     fn turn_to(&mut self, id: &str, w: &[isize], icon: Option<(isize, Rect)>) {

@@ -33,7 +33,7 @@ pub fn mirrored(st: &State) -> bool {
 }
 
 /// Places in units of the interface, on a screen of `w`×`h` such units, in the order one reads, or from top to bottom. Fills
-/// in `ctx.apps`. `grown`: an island that has turned into a panel of that size; the others make room for it. Beside an
+/// in `ctx.apps` and `ctx.rest`. `grown`: an island that has turned into a panel of that size; the others make room for it. Beside an
 /// upright bar there is room enough without that.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let bar = &st.cfg.bar;
@@ -76,19 +76,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
     let mut placed = rows([&left, &middle, &right], width, GAP, margin);
+    ctx.rest = None;
     if let Some((i, s)) = grown {
-        // A panel stays over its island. At an end of the bar it opens towards the middle, and next to the pill away from that.
-        let hold = match bar.zone(i) {
-            Some(Zone::Left) => 0.0,
-            Some(Zone::Right) => 1.0,
-            _ if bar.zone(Island::Pill) != Some(Zone::Middle) => 0.5,
-            _ => match at(i).cmp(&at(Island::Pill)) {
-                Ordering::Less => 1.0,
-                Ordering::Equal => 0.5,
-                Ordering::Greater => 0.0,
-            },
-        };
-        placed = grow(&placed, i, s.0, hold, width, GAP, margin);
+        let was = placed.iter().find(|p| p.kind == i).map(|p| (p.x, p.w));
+        placed = grow(&placed, i, s.0, stays(st, ctx.monitor, i), width, GAP, margin);
+        ctx.rest = placed.iter().find(|p| p.kind == i).zip(was).map(|(p, (x, w))| {
+            let h = if i == Island::Pill { bar::pill_height(st, ctx.monitor) } else { bar::H };
+            rect(x - p.x, if edge == Edge::Bottom { s.1 - h } else { 0.0 }, w, h)
+        });
     }
     let place = |p: Placed<Island>| {
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
@@ -109,6 +104,31 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         out.iter_mut().for_each(|p| p.1 = p.1.mirror(ctx.w));
     }
     out
+}
+/// The part of an island that stays where it is while it grows. A panel stays over its island. At an end of the bar it opens
+/// towards the middle, and next to the pill away from that.
+fn stays(st: &State, monitor: isize, i: Island) -> f32 {
+    let bar = &st.cfg.bar;
+    let at = |i: Island| st.islands_on(monitor).position(|o| o == i).unwrap_or(0);
+    match bar.zone(i) {
+        Some(Zone::Left) => 0.0,
+        Some(Zone::Right) => 1.0,
+        _ if bar.zone(Island::Pill) != Some(Zone::Middle) => 0.5,
+        _ => match at(i).cmp(&at(Island::Pill)) {
+            Ordering::Less => 1.0,
+            Ordering::Equal => 0.5,
+            Ordering::Greater => 0.0,
+        },
+    }
+}
+/// The point of an island that stays where it is while it grows, so that what is on it does too.
+pub fn anchor(st: &State, monitor: isize, i: Island) -> (f32, f32) {
+    let edge = st.cfg.bar.edge;
+    if edge.upright() {
+        return edge.anchor();
+    }
+    let x = stays(st, monitor, i);
+    (if mirrored(st) { 1.0 - x } else { x }, edge.anchor().1)
 }
 /// Whether the pill tells something next to an upright bar that has no place for it at rest.
 fn tells_beside(st: &State, monitor: isize) -> bool {
@@ -259,7 +279,7 @@ mod tests {
     use smooth_platform::stats::{Disk, Stats};
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, monitor: 0, w, h, rest: None }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -270,6 +290,24 @@ mod tests {
     }
     fn apart(a: Rect, b: Rect) -> bool {
         a.x >= b.right() || b.x >= a.right() || a.y >= b.bottom() || b.y >= a.bottom()
+    }
+    #[test]
+    fn a_panel_knows_where_its_island_was() {
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let sh = shared();
+        for (edge, rtl) in [(Edge::Bottom, false), (Edge::Top, false), (Edge::Bottom, true)] {
+            (st.cfg.bar.edge, st.rtl) = (edge, rtl);
+            for i in islands(&st, &sh, &mut ctx, None).into_iter().map(|p| p.0) {
+                let find = |v: Vec<(Island, Rect)>| v.into_iter().find(|p| p.0 == i).unwrap().1;
+                let island = find(islands(&st, &sh, &mut ctx, None));
+                assert_eq!(ctx.rest, None);
+                let panel = find(islands(&st, &sh, &mut ctx, Some((i, (456.0, 700.0)))));
+                let rest = ctx.rest.unwrap();
+                // A view counts from the side where one begins to read.
+                let rest = if rtl { rest.mirror(panel.w) } else { rest }.offset(panel.x, panel.y);
+                assert!((rest.x - island.x).abs() < 0.01 && (rest.y - island.y).abs() < 0.01 && rest.w == island.w && rest.h == island.h, "{i:?} {rest:?} {island:?}");
+            }
+        }
     }
     #[test]
     fn the_pill_can_rest_in_other_ways() {

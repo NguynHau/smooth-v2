@@ -134,7 +134,7 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut a = ui.area.inset(PAD, PAD);
     ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
@@ -514,7 +514,7 @@ mod tests {
         for size in [StartSize::Small, StartSize::Normal, StartSize::Large] {
             st.cfg.search.start_size = size;
             for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (960.0, 540.0)] {
-                let ctx = Ctx { apps: 0, monitor: 0, w, h };
+                let ctx = Ctx { apps: 0, monitor: 0, w, h, rest: None };
                 st.drafts.clear();
                 let start = middle(&st, ctx, super::size(&st, ctx));
                 st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("notes"));

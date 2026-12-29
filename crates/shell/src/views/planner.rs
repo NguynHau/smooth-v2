@@ -22,7 +22,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 
 pub fn draw(ui: &mut Ui) {
-    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut a = ui.area.inset(PAD, PAD);
     let side = a.cut_right(SIDE);
     a.cut_right(14.0);
     month(ui, a);

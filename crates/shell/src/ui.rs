@@ -276,6 +276,8 @@ pub struct Ui<'a, 'p> {
     pub c: Palette,
     pub out: Out,
     pub ctx: Ctx,
+    /// What there is for the view itself.
+    pub area: Rect,
 }
 
 /// What depends on the screen the view is on.
@@ -286,6 +288,8 @@ pub struct Ctx {
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// Where the island was before it grew into the panel that is open, on that panel.
+    pub rest: Option<Rect>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -298,7 +302,8 @@ pub enum Kind {
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         p.mirror(st.rtl);
-        Ui { p, st, c: st.pal, out: Out::default(), ctx }
+        let area = p.area();
+        Ui { p, st, c: st.pal, out: Out::default(), ctx, area }
     }
     /// What the view declared, where it really is on the page. Until then all places count from the side where one begins to
     /// read; whoever paints afterwards means the real ones too.
@@ -682,7 +687,7 @@ pub mod tests {
         State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None })
     }
     pub fn screen(h: f32) -> Ctx {
-        Ctx { apps: 0, monitor: 0, w: 1920.0, h }
+        Ctx { apps: 0, monitor: 0, w: 1920.0, h, rest: None }
     }
 
     #[test]

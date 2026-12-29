@@ -239,7 +239,7 @@ pub fn month(ui: &mut Ui) {
     if ui.st.wide {
         return super::planner::draw(ui);
     }
-    let a = ui.p.area().inset(PAD, PAD);
+    let a = ui.area.inset(PAD, PAD);
     calendar(ui, a, month_events(ui.st, ui.ctx).0, Some(WEEKS));
 }
 

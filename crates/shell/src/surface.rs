@@ -884,12 +884,12 @@ impl Page {
         Ok(())
     }
     /// The mark lies on its side while Start is open.
-    pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
+    pub fn turn(&mut self, on: bool, spring: Option<Spring>) -> Result<()> {
         if std::mem::replace(&mut self.turned, on) == on {
             return Ok(());
         }
         match self.sprites.values().find(|l| l.sprite.draw.turns()).and_then(|l| l.pic.as_ref()) {
-            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
+            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, spring, Duration::ZERO),
             None => Ok(()),
         }
     }
@@ -972,7 +972,8 @@ impl Page {
     }
     /// All places in reading order: what is above a scrolled part, the part itself, the rest.
     pub fn order(&self) -> Vec<Place> {
-        let mut chrome: Vec<usize> = (0..self.out.spots.len()).collect();
+        // Where an island was is for the pointer; keys have Esc.
+        let mut chrome: Vec<usize> = (0..self.out.spots.len()).filter(|i| !matches!(self.out.spots[*i], Spot { act: crate::state::Act::Close, glow: None, .. })).collect();
         let mut all = vec![];
         for (b, place) in [(&self.body, Place::Body as fn(usize) -> Place), (&self.day, Place::Day)] {
             let Some(b) = b else { continue };
@@ -1260,7 +1261,9 @@ impl Surface {
                     self.glass.pin(&next.above, next.size.w, next.size.h)?;
                     next.ring = Some(f);
                 }
-                next.paint(cx, &self.glass, what, r, false)
+                next.paint(cx, &self.glass, what, r, false)?;
+                // From where the old page has it.
+                next.turn(self.page.turned, None)
             };
             // Half a page must not stay behind.
             fill().inspect_err(|_| next.remove(&self.glass))?;
@@ -1271,7 +1274,7 @@ impl Surface {
             let left = was.leave(out);
             self.old.push((was, Instant::now() + out));
             entered.and(left)?;
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || dirty & views::shows(cx.st, cx.ctx.monitor, what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;
