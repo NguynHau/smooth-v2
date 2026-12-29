@@ -121,6 +121,10 @@ language is [a small change](CONTRIBUTING.md#languages).
 
 Each of these can be handed back to Windows in the settings.
 
+Every island grows into its own panel: Start out of the apps, which stay in their place, and the weather, quick settings and the
+calendar out of the island with the clock. A click where the island was makes it small again. The calendar can grow further, to
+show exams, deadlines and holidays in each day.
+
 Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and other panels above the bar without moving its icons.
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.
 

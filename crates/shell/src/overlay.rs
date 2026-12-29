@@ -1418,13 +1418,17 @@ impl Overlay {
     }
     /// A window comes out of its icon and flies to its place; both on the desktop. `false`: there is no picture to show.
     pub fn rise(&mut self, h: isize, icon: Rect, to: Rect, round: bool, way: &Animated, now: Instant) -> bool {
-        let here = |r: Rect| r.offset(-self.m.x as f32, -self.m.y as f32);
+        let (x, y) = (-self.m.x as f32, -self.m.y as f32);
+        let here = |r: Rect| r.offset(x, y);
         // As Windows rounds the real one, so nothing changes when that takes over.
         let radius = if round { 8.0 * self.m.scale } else { 0.0 };
+        // Places are those of the whole screen, so the window that draws has to be as large first.
+        self.rising = true;
+        self.fit(now);
         if !self.thumbs.fly(h, here(icon), here(to), radius, way, now) {
+            self.rising = false;
             return false;
         }
-        self.rising = true;
         if self.side == Side::Gone {
             self.wake();
         } else {
@@ -1475,6 +1479,7 @@ impl Overlay {
             || !self.leaving.is_empty()
             || !self.fading_drags.is_empty()
             || self.shot_flight.is_some()
+            || self.rising
             || self.held.is_some()
             || self.target.iter().flatten().any(|f| f.at().is_some());
         let furthest = self.bar.iter().map(|b| self.seat(b.1.rect).far()).fold(self.depth, f32::max);

@@ -35,7 +35,8 @@ Each monitor has a pair of windows:
 
 One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without its window changing size on the
 way: it has the whole screen before the first frame and until the last. With *Floating panels* enabled, the same pair draws the panel
-separately and leaves the islands in place.
+separately and leaves the islands in place. `grows_from` says which island turns into which panel, and `Ctx::rest` where that island
+was on it: the apps and the island with the clock keep their buttons there (`views::buttons`).
 Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
@@ -298,6 +299,10 @@ copies Explorer's updated rectangle back, so in-process, elevated, and third-par
 Windows asks every shell hook where a window goes when it is minimised (`HSHELL_GETMINRECT`) and waits only a moment for the answer. The
 main thread may be waiting for the next frame then, so the hook has a thread of its own (`win::listener`). It knows where the icons on the bar
 rest and passes everything else on. The animation is still the one of Windows.
+
+With *Genie effect* a click on an icon does it another way (`shell/rise.rs`): a live picture of the window, cut into strips that
+the compositor bends, pours out of the icon or into it, and the animation of Windows is off for that window meanwhile. What fills
+the screen, lies on two of them or belongs to an upright bar still goes the way of Windows.
 
 ## The profiles of a browser
 
@@ -622,7 +627,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [scroll=300] [set=status.seconds=true] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `calendar`, `notes`, `notes-many`, `note`, `start`, `start-insert`, `start-new-folder`, `start-folders`, `start-folder`, `start-rename`, `search`, `clips`, `clips-pictures`, `clips-large`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `pill-weather`, `pill-music-lyrics`, `lyrics`, `bar-quiet`, `update`, `updating`…
+  `month`, `calendar`, `calendar-wide`, `notes`, `notes-many`, `note`, `start`, `start-insert`, `start-new-folder`, `start-folders`, `start-folder`, `start-rename`, `search`, `clips`, `clips-pictures`, `clips-large`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `pill-weather`, `pill-music-lyrics`, `lyrics`, `bar-quiet`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
