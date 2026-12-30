@@ -1126,6 +1126,7 @@ impl State {
         let short = || self.dated(day).map_or_else(|| os::util::short_date(day), |d| d.digits.clone());
         match how {
             DateShows::Day => format!("{d} {}", self.day_number(day)),
+            DateShows::Month => format!("{d} {}", self.dated(day).map_or_else(|| i18n::day_month(day), |d| format!("{} {}", d.number, d.month))),
             DateShows::Windows => short(),
             DateShows::Full => format!("{d} {}", short()),
             DateShows::Off => String::new(),
@@ -1984,6 +1985,13 @@ pub mod tests {
         assert!(st.agenda(d.add(2)).is_empty());
         st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60) }).collect();
         assert_eq!([st.count(d, 3), st.count(d, 9), st.count(d.add(1), 3), st.count(d.add(2), 3)], [3, 6, 1, 0]);
+    }
+    #[test]
+    fn the_bar_tells_the_day_with_its_month() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.now = Date::new(2026, 12, 30).at(600);
+        assert_eq!(st.bar_date(st.cfg.status.date), "Wed 12/30");
+        assert_eq!(st.bar_date(DateShows::Day), "Wed 30");
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {

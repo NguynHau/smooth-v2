@@ -129,8 +129,8 @@ choice!(
     Percentage { Always, Low, Never }
 );
 choice!(
-    /// The date on the bar: `Thu 14`, the short one of Windows, or that one with the day of the week in front.
-    DateShows { Day, Windows, Full, Off }
+    /// The date on the bar: `Thu 14`, `Thu 14/5`, the short one of Windows, or that one with the day of the week in front.
+    DateShows { Day, Month, Windows, Full, Off }
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(
@@ -1204,7 +1204,17 @@ impl Default for QuickCfg {
 }
 impl Default for Status {
     fn default() -> Self {
-        Self { seconds: false, date: DateShows::Day, two_lines: false, calendar: true, hidden: vec![], battery_percent: Percentage::Always, devices: false, keyboard: Shows::Auto, keyboard_pill: true }
+        Self {
+            seconds: false,
+            date: DateShows::Month,
+            two_lines: false,
+            calendar: true,
+            hidden: vec![],
+            battery_percent: Percentage::Always,
+            devices: false,
+            keyboard: Shows::Auto,
+            keyboard_pill: true,
+        }
     }
 }
 impl Default for PillCfg {

@@ -553,6 +553,15 @@ pub fn long_date(d: crate::date::Date) -> String {
     let month = name(|c| &c.months, (d.m.max(1) as usize - 1) % 12);
     weekday_and_day(d.weekday(), &d.d.to_string(), month)
 }
+/// `30/12`, or `12/30` where the month comes first.
+pub fn day_month(day: crate::date::Date) -> String {
+    let (d, m) = (day.d, day.m);
+    if current().words().month_first {
+        format!("{m}/{d}")
+    } else {
+        format!("{d}/{m}")
+    }
+}
 /// The same with the day and the month of another calendar.
 pub fn weekday_and_day(w: usize, day: &str, month: &str) -> String {
     let day = if day == "1" { first_day() } else { day };
