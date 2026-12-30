@@ -16,6 +16,8 @@ pub const PAD: f32 = 18.0;
 /// The list under the tabs, with three notifications in it, and with six.
 const LIST: f32 = 186.0;
 const LIST_MOST: f32 = 406.0;
+/// And so much air on the panel of the pill, where there is room for it.
+const AIR: f32 = 44.0;
 /// Shorter than this a list is of no use.
 const SHORT: f32 = 120.0;
 /// A row in the list of the day, and how many of them show at once.
@@ -95,7 +97,7 @@ fn parts(st: &State, ctx: Ctx) -> Parts {
     p.events = st.agenda(st.day).len().min(EVENTS).min(1 + more).max(1);
     let most = SHORT + room - p.height(st, weeks);
     // A longer list leaves the bar free, and a little air above the panel.
-    let roomy = needs(st).min(LIST_MOST).min(most - crate::layout::strip(st) - 16.0);
+    let roomy = (needs(st).clamp(LIST, LIST_MOST) + AIR).min(most - crate::layout::strip(st) - 16.0);
     p.list = p.list.map(|_| most.min(LIST).max(roomy).max(SHORT));
     p
 }
@@ -1006,14 +1008,14 @@ mod tests {
         st.cfg.home.calendar = true;
         let list = |st: &State, h: f32| parts(st, screen(h)).list.unwrap();
         let few = size(&st, screen(1080.0)).1;
-        assert_eq!(list(&st, 1080.0), LIST);
+        assert_eq!(list(&st, 1080.0), LIST + AIR);
         st.notes = notes(5);
         let five = 5.0 * row_height(Tab::Notes) + 34.0;
-        assert_eq!((list(&st, 1080.0), size(&st, screen(1080.0)).1), (five, few + five - LIST));
+        assert_eq!((list(&st, 1080.0), size(&st, screen(1080.0)).1), (five + AIR, few + five - LIST));
         st.tab = Tab::Notes;
-        assert_eq!(list(&st, 1080.0), five, "the tabs stay where they are, whichever is chosen");
+        assert_eq!(list(&st, 1080.0), five + AIR, "the tabs stay where they are, whichever is chosen");
         st.notes = notes(40);
-        assert_eq!(list(&st, 1080.0), LIST_MOST);
+        assert_eq!(list(&st, 1080.0), LIST_MOST + AIR);
         assert_eq!(list(&st, 680.0), LIST, "a low screen keeps it as it was");
     }
     #[test]
