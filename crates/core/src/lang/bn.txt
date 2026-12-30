@@ -998,6 +998,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = পুনরাবৃত্তি
 Does not repeat = পুনরাবৃত্তি হয় না
+Every day = প্রতিদিন
 Every week = প্রতি সপ্তাহে
 Every year = প্রতি বছর
 Every lunar month = প্রতি চান্দ্র মাসে

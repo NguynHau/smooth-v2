@@ -999,6 +999,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Kordus
 Does not repeat = Ei kordu
+Every day = Iga päev
 Every week = Iga nädal
 Every year = Iga aasta
 Every lunar month = Iga kuukalendri kuu

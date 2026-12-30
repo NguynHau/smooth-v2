@@ -1001,6 +1001,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Opakovanie
 Does not repeat = Neopakuje sa
+Every day = Každý deň
 Every week = Každý týždeň
 Every year = Každý rok
 Every lunar month = Každý lunárny mesiac

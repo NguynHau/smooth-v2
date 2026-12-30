@@ -998,6 +998,7 @@ Genie effect = ジニーエフェクト
 Windows pour out of their icon and back into it, unless they fill the screen = ウィンドウがアイコンから流れ出て戻ります（全画面のときを除く）
 Repeat = 繰り返し
 Does not repeat = 繰り返さない
+Every day = 毎日
 Every week = 毎週
 Every year = 毎年
 Every lunar month = 旧暦で毎月

@@ -995,6 +995,7 @@ Genie effect = Flaschengeist-Effekt
 Windows pour out of their icon and back into it, unless they fill the screen = Fenster strömen aus ihrem Symbol und zurück, außer sie füllen den Bildschirm
 Repeat = Wiederholung
 Does not repeat = Keine Wiederholung
+Every day = Jeden Tag
 Every week = Jede Woche
 Every year = Jedes Jahr
 Every lunar month = Jeden Mondmonat

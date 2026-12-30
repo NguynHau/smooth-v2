@@ -1000,6 +1000,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = การทำซ้ำ
 Does not repeat = ไม่ทำซ้ำ
+Every day = ทุกวัน
 Every week = ทุกสัปดาห์
 Every year = ทุกปี
 Every lunar month = ทุกเดือนจันทรคติ

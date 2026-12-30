@@ -1000,6 +1000,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Gjentakelse
 Does not repeat = Gjentas ikke
+Every day = Hver dag
 Every week = Hver uke
 Every year = Hvert år
 Every lunar month = Hver månemåned

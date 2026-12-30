@@ -20,11 +20,11 @@ const FOOT: f32 = 28.0;
 const COLUMNS: usize = 3;
 const LINES: usize = 4;
 const EACH: usize = COLUMNS * LINES;
-/// As far as one can go on: ten years of weeks and of moons, and about fifty years of years.
+/// As far as one can go on: ten years of days, of weeks and of moons, and about fifty years of years.
 const MONTHS: i32 = 120;
 fn pages(e: &OwnEvent) -> i32 {
     match e.repeat {
-        Repeat::Week => MONTHS,
+        Repeat::Day | Repeat::Week => MONTHS,
         Repeat::MoonMonth => 10,
         _ => 4,
     }
@@ -34,11 +34,11 @@ pub fn size() -> (f32, f32) {
     (W, 14.0 + HEAD + 2.0 * ROW + PAGER + DAYS + 6.0 * CELL + FOOT)
 }
 
-/// A month of a weekly one, counted from its first; of the others so many dozens.
+/// A month of a daily or weekly one, counted from its first; of the others so many dozens.
 pub fn page(e: &OwnEvent, day: Date) -> i32 {
     let (first, day) = (Date::of(e.start), e.until.unwrap_or(day).max(Date::of(e.start)));
     let page = match e.repeat {
-        Repeat::Week => (day.y - first.y) * 12 + day.m as i32 - first.m as i32,
+        Repeat::Day | Repeat::Week => (day.y - first.y) * 12 + day.m as i32 - first.m as i32,
         _ => (repeat::days(e).take_while(|d| *d < day).take(EACH * pages(e) as usize).count() / EACH) as i32,
     };
     page.clamp(0, pages(e) - 1)
@@ -88,7 +88,7 @@ pub fn draw(ui: &mut Ui, e: &OwnEvent, page: i32) {
         ui.icon_button(on.center(28.0, 28.0), g::RIGHT, tr("Later"), to(1));
     }
     let foot = a.cut_bottom(FOOT);
-    if e.repeat == Repeat::Week {
+    if matches!(e.repeat, Repeat::Day | Repeat::Week) {
         weeks(ui, e, &all, page, pager, a);
     } else {
         dozen(ui, e, &all, page, pager, a);
@@ -177,7 +177,7 @@ mod tests {
     fn only_days_on_which_it_comes_can_be_the_last() {
         let (easel, st) = (Easel::new(), state());
         let first = Date::new(2026, 12, 30);
-        for repeat in [Repeat::Week, Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear] {
+        for repeat in [Repeat::Day, Repeat::Week, Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear] {
             let mut e = OwnEvent { title: "Calculus".into(), start: first.at(450), repeat, until: None };
             for at in 0..pages(&e) {
                 let spots = easel.draw(&st, screen(1080.0), size(), |ui| draw(ui, &e, at)).spots;

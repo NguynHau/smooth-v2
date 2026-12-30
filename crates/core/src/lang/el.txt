@@ -999,6 +999,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Επανάληψη
 Does not repeat = Δεν επαναλαμβάνεται
+Every day = Κάθε μέρα
 Every week = Κάθε εβδομάδα
 Every year = Κάθε χρόνο
 Every lunar month = Κάθε σεληνιακό μήνα

@@ -1000,6 +1000,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Toisto
 Does not repeat = Ei toistu
+Every day = Joka päivä
 Every week = Joka viikko
 Every year = Joka vuosi
 Every lunar month = Joka kuukalenterin kuukausi

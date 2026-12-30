@@ -48,16 +48,28 @@ pub fn ending(st: &State, p: &Process) -> String {
 pub fn program(p: &Process) -> Option<Act> {
     p.exe.contains('\\').then(|| Act::Open(What::Menu(Menu::Program(p.clone()))))
 }
+/// How often something comes again, in a word or two.
+pub fn how_often(how: Repeat) -> &'static str {
+    match how {
+        Repeat::Never => tr("Does not repeat"),
+        Repeat::Day => tr("Every day"),
+        Repeat::Week => tr("Every week"),
+        Repeat::Year => tr("Every year"),
+        Repeat::MoonMonth => tr("Every lunar month"),
+        Repeat::MoonYear => tr("Every lunar year"),
+    }
+}
 /// How an event comes again, with the day that is counted from.
 pub fn repeats(e: &OwnEvent, how: Repeat) -> String {
     let first = Date::of(e.start);
     let moon = calendars::vietnamese(first);
+    let often = how_often(how);
     let how = match how {
-        Repeat::Never => tr("Does not repeat").into(),
-        Repeat::Week => pair(tr("Every week"), weekday(first.weekday())),
-        Repeat::Year => pair(tr("Every year"), day_and_month(first)),
-        Repeat::MoonMonth => pair(tr("Every lunar month"), moon.number),
-        Repeat::MoonYear => pair(tr("Every lunar year"), moon.full),
+        Repeat::Never | Repeat::Day => often.into(),
+        Repeat::Week => pair(often, weekday(first.weekday())),
+        Repeat::Year => pair(often, day_and_month(first)),
+        Repeat::MoonMonth => pair(often, moon.number),
+        Repeat::MoonYear => pair(often, moon.full),
     };
     match e.until {
         Some(d) => format!("{how}, {}", tr("until {}").replace("{}", &util::short_date(d))),

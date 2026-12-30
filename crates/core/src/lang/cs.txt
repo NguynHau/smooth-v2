@@ -995,6 +995,7 @@ Genie effect = Efekt džina
 Windows pour out of their icon and back into it, unless they fill the screen = Okna se vylévají ze své ikony a vracejí se do ní, pokud nevyplňují obrazovku
 Repeat = Opakování
 Does not repeat = Neopakuje se
+Every day = Každý den
 Every week = Každý týden
 Every year = Každý rok
 Every lunar month = Každý lunární měsíc

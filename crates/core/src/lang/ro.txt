@@ -997,6 +997,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Repetare
 Does not repeat = Nu se repetă
+Every day = În fiecare zi
 Every week = În fiecare săptămână
 Every year = În fiecare an
 Every lunar month = În fiecare lună lunară

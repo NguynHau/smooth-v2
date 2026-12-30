@@ -997,6 +997,7 @@ Genie effect = 지니 효과
 Windows pour out of their icon and back into it, unless they fill the screen = 창이 아이콘에서 흘러나오고 되돌아갑니다. 화면을 채운 창은 제외됩니다
 Repeat = 반복
 Does not repeat = 반복 안 함
+Every day = 매일
 Every week = 매주
 Every year = 매년
 Every lunar month = 음력으로 매월

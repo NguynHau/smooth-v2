@@ -994,6 +994,7 @@ Genie effect = Efekt dżina
 Windows pour out of their icon and back into it, unless they fill the screen = Okna wypływają ze swojej ikony i do niej wracają, chyba że wypełniają ekran
 Repeat = Powtarzanie
 Does not repeat = Bez powtarzania
+Every day = Codziennie
 Every week = Co tydzień
 Every year = Co rok
 Every lunar month = Co miesiąc księżycowy

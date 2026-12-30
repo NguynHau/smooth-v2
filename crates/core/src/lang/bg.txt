@@ -1002,6 +1002,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Повторение
 Does not repeat = Не се повтаря
+Every day = Всеки ден
 Every week = Всяка седмица
 Every year = Всяка година
 Every lunar month = Всеки лунен месец

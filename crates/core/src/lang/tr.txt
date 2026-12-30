@@ -999,6 +999,7 @@ Genie effect = Cin efekti
 Windows pour out of their icon and back into it, unless they fill the screen = Pencereler simgelerinden akar ve geri döner; ekranı kaplayanlar hariç
 Repeat = Tekrar
 Does not repeat = Tekrarlanmaz
+Every day = Her gün
 Every week = Her hafta
 Every year = Her yıl
 Every lunar month = Her ay takvimi ayı

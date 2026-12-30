@@ -1000,6 +1000,7 @@ Genie effect = Hiệu ứng thần đèn
 Windows pour out of their icon and back into it, unless they fill the screen = Cửa sổ tuôn ra từ biểu tượng và thu về đó, trừ khi đang toàn màn hình
 Repeat = Lặp lại
 Does not repeat = Không lặp lại
+Every day = Hằng ngày
 Every week = Hằng tuần
 Every year = Hằng năm
 Every lunar month = Hằng tháng âm lịch

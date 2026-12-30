@@ -1000,6 +1000,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Қайталау
 Does not repeat = Қайталанбайды
+Every day = Күн сайын
 Every week = Апта сайын
 Every year = Жыл сайын
 Every lunar month = Ай күнтізбесімен ай сайын

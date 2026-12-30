@@ -301,7 +301,7 @@ pub fn draw(ui: &mut Ui) {
                 .map(|t| {
                     let (name, n) = match t {
                         Tab::Stash => (tr("Stash"), 0),
-                        Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
+                        Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count() + planned(st).iter().filter(|p| !p.past).count()),
                         Tab::Notes => (tr("Notifications"), st.unread()),
                         Tab::Lyrics => (tr("Lyrics"), 0),
                     };
@@ -583,10 +583,32 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
 
+/// Something the calendar has for today, as it stands among what is to do.
+struct Planned {
+    title: String,
+    /// How often it comes, and when it is.
+    about: String,
+    again: bool,
+    past: bool,
+}
+fn planned(st: &State) -> Vec<Planned> {
+    let today = st.today();
+    let list = st.agenda(today);
+    let times = times(st, today, &list);
+    list.into_iter()
+        .zip(times)
+        .map(|((_, end, title, _, own, _), (all_day, when))| {
+            let how = own.and_then(|i| st.own.get(i)).map(|e| e.repeat).filter(|r| !r.never());
+            let about = format!("{} · {when}", how.map_or(tr("Calendar"), super::menu::how_often));
+            Planned { title, about, again: how.is_some(), past: !all_day && end < st.now }
+        })
+        .collect()
+}
 fn rows(st: &State, t: Tab) -> usize {
     match t {
         Tab::Stash => st.stash.items.len(),
-        Tab::Todo => st.todos.len(),
+        // What the calendar has for today comes first.
+        Tab::Todo => planned(st).len() + st.todos.len(),
         Tab::Lyrics => st.lyrics.as_ref().map_or(0, |l| l.len()),
         Tab::Notes => st.note_rows().len(),
     }
@@ -645,6 +667,21 @@ pub fn body(ui: &mut Ui) {
             ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
         }
         Tab::Todo => {
+            // To where it can be changed: the calendar on this panel, or the one of the clock.
+            let there = || if st.cfg.home.calendar { Act::Day(st.today()) } else { Act::Open(What::Calendar) };
+            for p in planned(st) {
+                let mut r = a.cut_top(h);
+                let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+                ui.spot(hit, &p.title, 10.0, there()).detail = p.about.clone();
+                r.cut_left(8.0);
+                ui.p.icon(if p.again { g::REPEAT } else { g::CALENDAR }, r.cut_left(20.0), 14.0, if p.past { c.faint } else { c.accent });
+                r.cut_left(10.0);
+                r.cut_right(8.0);
+                let w = (ui.p.measure(&p.about, 12.0, 600) + 2.0).min(r.w * 0.6);
+                ui.right(&p.about, r.cut_right(w), 12.0, 600, if p.past { c.faint } else { c.accent });
+                r.cut_right(10.0);
+                ui.text(&p.title, r, 13.0, 400, if p.past { c.faint } else { c.text });
+            }
             for (i, t) in st.todos.iter().enumerate() {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
@@ -1017,6 +1054,36 @@ mod tests {
         st.notes = notes(40);
         assert_eq!(list(&st, 1080.0), LIST_MOST + AIR);
         assert_eq!(list(&st, 680.0), LIST, "a low screen keeps it as it was");
+    }
+    #[test]
+    fn what_is_planned_for_today_is_among_what_is_to_do() {
+        use smooth_core::{
+            repeat::Repeat,
+            store::{OwnEvent, Todo},
+        };
+        let easel = Easel::new();
+        let (ctx, mut st) = (screen(1080.0), state());
+        (st.tab, st.cfg.home.todo) = (Tab::Todo, true);
+        st.events.clear();
+        let today = st.today();
+        st.todos = vec![Todo { text: "Milk".into(), done: false, day: today }];
+        let own = |title: &str, d: i64, repeat| OwnEvent { title: title.into(), start: today.add(d).at(0), repeat, until: None };
+        st.own = vec![own("Walk", -3, Repeat::Day), own("Class", -7, Repeat::Week), own("Other class", -6, Repeat::Week), own("Trip", 0, Repeat::Never), own("Later", 1, Repeat::Day)];
+        // Whichever day the calendar shows.
+        st.day = today.add(6);
+        let (list, total) = easel.draw(&st, ctx, size(&st, ctx), draw).body.unwrap();
+        assert_eq!(total, 4.0 * row_height(Tab::Todo));
+        let out = easel.draw(&st, ctx, (list.w, total), body);
+        let of = |t: &str| out.spots.iter().find(|s| s.label == t).map_or(String::new(), |s| s.detail.clone());
+        assert!(of("Walk").starts_with(tr("Every day")) && of("Class").starts_with(tr("Every week")) && of("Trip").starts_with(tr("Calendar")));
+        for on in [true, false] {
+            st.cfg.home.calendar = on;
+            let out = easel.draw(&st, ctx, (list.w, total), body);
+            let walk = &out.spots.iter().find(|s| s.label == "Walk").unwrap().act;
+            assert!(if on { matches!(walk, Act::Day(d) if *d == today) } else { matches!(walk, Act::Open(What::Calendar)) });
+        }
+        assert!(of("Other class").is_empty() && of("Later").is_empty());
+        assert_eq!(out.spots.iter().filter(|s| matches!(s.act, Act::TodoDone(0))).count(), 1);
     }
     #[test]
     fn every_event_of_a_full_day_can_be_reached() {

@@ -996,6 +996,7 @@ Genie effect = Dzsinn effektus
 Windows pour out of their icon and back into it, unless they fill the screen = Az ablakok az ikonjukból ömlenek ki és oda térnek vissza, ha nem töltik ki a képernyőt
 Repeat = Ismétlődés
 Does not repeat = Nem ismétlődik
+Every day = Minden nap
 Every week = Minden héten
 Every year = Minden évben
 Every lunar month = Minden holdhónapban

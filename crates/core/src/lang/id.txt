@@ -998,6 +998,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Pengulangan
 Does not repeat = Tidak berulang
+Every day = Setiap hari
 Every week = Setiap minggu
 Every year = Setiap tahun
 Every lunar month = Setiap bulan lunar

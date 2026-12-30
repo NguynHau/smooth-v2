@@ -1001,6 +1001,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Kartojimas
 Does not repeat = Nesikartoja
+Every day = Kasdien
 Every week = Kas savaitę
 Every year = Kasmet
 Every lunar month = Kas mėnulio mėnesį

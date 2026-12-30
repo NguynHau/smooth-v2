@@ -1000,6 +1000,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Herhaling
 Does not repeat = Niet herhalen
+Every day = Elke dag
 Every week = Elke week
 Every year = Elk jaar
 Every lunar month = Elke maanmaand

@@ -1003,6 +1003,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = Repetició
 Does not repeat = No es repeteix
+Every day = Cada dia
 Every week = Cada setmana
 Every year = Cada any
 Every lunar month = Cada mes lunar

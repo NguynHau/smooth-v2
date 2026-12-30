@@ -996,6 +996,7 @@ Genie effect = Эффект джинна
 Windows pour out of their icon and back into it, unless they fill the screen = Окна вытекают из своего значка и возвращаются в него, если не занимают весь экран
 Repeat = Повтор
 Does not repeat = Не повторяется
+Every day = Каждый день
 Every week = Каждую неделю
 Every year = Каждый год
 Every lunar month = Каждый лунный месяц

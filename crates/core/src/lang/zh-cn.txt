@@ -998,6 +998,7 @@ Genie effect = 神奇效果
 Windows pour out of their icon and back into it, unless they fill the screen = 窗口从图标中涌出并收回，占满屏幕时除外
 Repeat = 重复
 Does not repeat = 不重复
+Every day = 每天
 Every week = 每周
 Every year = 每年
 Every lunar month = 每个农历月

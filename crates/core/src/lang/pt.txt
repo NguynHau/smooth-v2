@@ -999,6 +999,7 @@ Genie effect = Efeito gênio
 Windows pour out of their icon and back into it, unless they fill the screen = As janelas saem do seu ícone e voltam para ele, exceto se ocuparem a tela toda
 Repeat = Repetição
 Does not repeat = Não se repete
+Every day = Todos os dias
 Every week = Toda semana
 Every year = Todo ano
 Every lunar month = Todo mês lunar

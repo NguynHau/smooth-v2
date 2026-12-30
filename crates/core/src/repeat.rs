@@ -1,4 +1,4 @@
-//! Events of your own that come again: by the week, by the year, and by the lunar calendar of Vietnam.
+//! Events of your own that come again: by the day, by the week, by the year, and by the lunar calendar of Vietnam.
 use crate::calendars::moon;
 use crate::date::{minutes, Date};
 use crate::store::OwnEvent;
@@ -10,6 +10,7 @@ use std::cell::OnceCell;
 pub enum Repeat {
     #[default]
     Never,
+    Day,
     Week,
     Year,
     /// The same day of every lunar month, such as the full moon.
@@ -18,7 +19,7 @@ pub enum Repeat {
     MoonYear,
 }
 impl Repeat {
-    pub const ALL: [Repeat; 5] = [Repeat::Never, Repeat::Week, Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear];
+    pub const ALL: [Repeat; 6] = [Repeat::Never, Repeat::Day, Repeat::Week, Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear];
     pub fn never(&self) -> bool {
         *self == Repeat::Never
     }
@@ -49,6 +50,7 @@ impl On {
                 && e.until.is_none_or(|last| day <= last)
                 && match e.repeat {
                     Repeat::Never => false,
+                    Repeat::Day => true,
                     Repeat::Week => (day.days() - first.days()) % 7 == 0,
                     // 29 February is the 28th in most years.
                     Repeat::Year => day.m == first.m && day.d == first.d.min(day.month_len()),
@@ -97,6 +99,7 @@ fn after(e: &OwnEvent, day: Date) -> Option<Date> {
         }
         day = match e.repeat {
             Repeat::Never => return None,
+            Repeat::Day => day.add(1),
             Repeat::Week => day.add(7 - (day.days() - first.days()) % 7),
             Repeat::Year => {
                 let that = |y| Date::new(y, first.m, first.d.min(Date::new(y, first.m, 1).month_len()));
@@ -150,6 +153,15 @@ mod tests {
         assert_eq!(days(&leap, Date::new(2027, 1, 1), 365 * 6), [at(2028, 29), at(2029, 28), at(2030, 28), at(2031, 28), at(2032, 29)]);
     }
     #[test]
+    fn by_the_day() {
+        let d = Date::new(2026, 12, 30);
+        let e = OwnEvent { until: Some(d.add(3)), ..event(d, 450, Repeat::Day) };
+        assert_eq!(days(&e, d.add(-3), 30), [d, d.add(1), d.add(2), d.add(3)]);
+        assert_eq!(super::days(&e).count(), 4);
+        assert_eq!(next(&e, d.at(500), d), Some(d.add(1).at(450)));
+        assert!(serde_json::to_string(&e).unwrap().contains(r#""repeat":"day""#));
+    }
+    #[test]
     fn it_ends_after_its_last_day() {
         let d = Date::new(2026, 12, 30);
         let e = OwnEvent { until: Some(d.add(14)), ..event(d, 450, Repeat::Week) };
@@ -164,7 +176,7 @@ mod tests {
         assert_eq!((same.until, other.until), (e.until, None));
         assert_eq!(serde_json::from_str::<OwnEvent>(&serde_json::to_string(&e).unwrap()).unwrap(), e);
         // Whatever the kind, all days up to the last one and none after it.
-        for repeat in [Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear] {
+        for repeat in [Repeat::Day, Repeat::Year, Repeat::MoonMonth, Repeat::MoonYear] {
             let free = event(d, 0, repeat);
             let five: Vec<_> = super::days(&free).take(5).collect();
             let e = OwnEvent { until: Some(five[4]), ..free };

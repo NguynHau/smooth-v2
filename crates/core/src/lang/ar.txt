@@ -1004,6 +1004,7 @@ Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
 Repeat = التكرار
 Does not repeat = لا يتكرر
+Every day = كل يوم
 Every week = كل أسبوع
 Every year = كل سنة
 Every lunar month = كل شهر قمري
