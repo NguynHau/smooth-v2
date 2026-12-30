@@ -1,7 +1,7 @@
-# Changing Smooth
+# Changing Smooth_v2
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
-Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
+Bugs and changes belong here on GitHub.
 
 ## Building
 
@@ -63,12 +63,12 @@ The command names the texts that were cut.
 
 ## Making a release
 
-1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
+1. Write a section `## x.y` (or `## x.y.z` when the last number is not 0) at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
-2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+2. Set the same version in `Cargo.toml`, there always with three numbers, and run `cargo check` so that `Cargo.lock` follows.
+3. Commit, then `git tag vx.y` and `git push origin main vx.y`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds, publishes and tells the Discord server. Every copy of Smooth offers the new version within six hours,
+[The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Every copy of Smooth_v2 offers the new version within six hours,
 so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem

@@ -2,8 +2,9 @@
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
 use crate::win::{call, Call};
 use smooth_core::i18n::{pair, tr};
+use smooth_core::release::Version;
 use smooth_core::store::write_atomic;
-use smooth_core::APP;
+use smooth_core::{APP, HOME};
 use smooth_platform::{apps, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -37,22 +38,22 @@ fn starts(entry: &str) -> bool {
     there(&smooth_core::removal::split(entry, there).0)
 }
 pub fn autostart() -> bool {
-    let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
-    !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| starts(&e))
+    let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, HOME).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
+    !off && util::reg_text(HKEY_CURRENT_USER, RUN, HOME).is_some_and(|e| starts(&e))
 }
 /// The copy that was to start with Windows is gone or lies elsewhere now: then it is this one. Another copy that is
 /// still there was chosen, and stays.
 pub fn mend_autostart() {
-    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
-        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()));
+    if util::reg_text(HKEY_CURRENT_USER, RUN, HOME).is_some_and(|e| !starts(&e)) {
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, HOME, &format!("\"{}\"", exe().display()));
     }
 }
 pub fn set_autostart(on: bool) -> Done {
-    util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
+    util::reg_delete(HKEY_CURRENT_USER, APPROVED, HOME);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, HOME, &format!("\"{}\"", exe().display()))
     } else {
-        util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+        util::reg_delete(HKEY_CURRENT_USER, RUN, HOME);
         Ok(())
     }
 }
@@ -64,6 +65,10 @@ fn home() -> PathBuf {
     folder("LOCALAPPDATA", r"Programs\Smooth")
 }
 fn shortcut() -> PathBuf {
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth_v2.lnk")
+}
+/// The one from when it had another name.
+fn old_shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
 }
 
@@ -76,7 +81,7 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth is still running")))
+    Err(wrong(tr("Smooth_v2 is still running")))
 }
 
 /// Whether this is the installed copy, and not one that runs from where it was downloaded to.
@@ -99,10 +104,11 @@ pub fn install() -> Done {
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
+    let _ = std::fs::remove_file(old_shortcut());
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     for (k, v) in [
         ("DisplayName", APP),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION")),
+        ("DisplayVersion", &Version::own().to_string()),
         ("Publisher", env!("CARGO_PKG_AUTHORS")),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
@@ -115,8 +121,8 @@ pub fn install() -> Done {
     }
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
-        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+        if util::reg_text(HKEY_CURRENT_USER, RUN, HOME).is_some() {
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, HOME, &format!("\"{path}\""))?;
         }
         let spawn = |flags: u32| Command::new(&to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(flags).spawn();
         let base = CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0;
@@ -132,14 +138,14 @@ pub fn refresh() {
         return;
     }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
-    let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
+    let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", &Version::own().to_string());
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
 }
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove Smooth_v2 from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let to = home().join("smooth.exe");
@@ -153,7 +159,9 @@ pub fn uninstall() -> Done {
         }
     }
     set_autostart(false)?;
-    let _ = std::fs::remove_file(shortcut());
+    for f in [shortcut(), old_shortcut()] {
+        let _ = std::fs::remove_file(f);
+    }
     crate::update::clean_beside(&to);
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // A folder chosen by a variable may hold more than our files.
@@ -163,7 +171,7 @@ pub fn uninstall() -> Done {
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
-    ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("Smooth_v2 has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -181,7 +189,7 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth_v2"), MB_OK | MB_ICONERROR);
     }
 }
 

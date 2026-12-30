@@ -3,6 +3,19 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.0
+
+Bản đầu tiên của Smooth_v2, dựa trên Smooth 0.7.0.
+
+- Viên thuốc tự phóng to thành bảng, bấm chỗ trống để thu lại.
+- Hiệu ứng thần đèn khi thu và mở cửa sổ, ở cả bốn cạnh màn hình.
+- Viên nhạc bay sang mép đối diện, có lời năm hàng, bấm lời để nhảy đoạn và hát lại một bài.
+- Start gọn một hàng, mặc định chỉ hiện ứng dụng đã ghim.
+- Lịch cả tháng có ngày âm Việt Nam, ngày lễ, sinh nhật các nhà toán học và sự kiện của bạn.
+- Cập nhật lấy từ kho riêng của Smooth_v2.
+
+# Changes of Smooth before Smooth_v2
+
 ## 0.7.0
 
 Nearly all of this was proposed, sent in or reported by you: 773 pull requests and 563 issues were gone through for it. Most of what is new
