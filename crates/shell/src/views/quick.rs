@@ -228,7 +228,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             PAD * 2.0 + tiles_height(tiles(st, true).len(), WIDE) + sliders * 48.0 + small_height(st) + drives_height(st) + foot_height(st)
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
-        Quick::Vpn => (PAD * 2.0 + 48.0 + (st.net.vpns.len() as f32 * 48.0).max(150.0) + 46.0).min(440.0),
+        Quick::Vpn => (PAD * 2.0 + 48.0 + (st.net.vpns.len() as f32 * 48.0).max(150.0)).min(440.0),
         Quick::Tray => (PAD * 2.0 + 48.0 + every_tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => {
@@ -258,8 +258,6 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         Quick::Vpn => {
             let mut a = a;
             head(ui, &mut a, "VPN", None);
-            ui.button(a.cut_bottom(36.0), Some(g::SETTINGS), tr("Windows settings"), Kind::Normal, page(Tile::Vpn));
-            a.cut_bottom(10.0);
             let n = ui.st.net.vpns.len();
             if n == 0 {
                 ui.empty(a, g::VPN, tr("No VPN is set up"), "");
@@ -503,11 +501,9 @@ fn main(ui: &mut Ui, mut a: Rect) {
         drive(ui, a.cut_top(46.0), d);
         a.cut_top(8.0);
     }
-    // Last what runs in the background. Its heading stays without any icons, as it has the way to the settings at its end.
+    // Last what runs in the background. Its heading stays without any icons.
     let icons = tray(st);
     let mut heading = a.cut_top(HEADING).inset(4.0, 0.0);
-    ui.icon_button(heading.cut_right(HEADING), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    heading.cut_right(6.0);
     let label = tr("Pin icons");
     let width = ui.p.measure(label, 13.0, 600) + 40.0;
     ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
@@ -793,14 +789,13 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Sound => {
-            // Windows also has spatial sound, and an output of its own for each app.
-            part(ui, a.cut_top(28.0), tr("Play through"), "ms-settings:sound");
+            part(ui, a.cut_top(28.0), tr("Play through"));
             for d in &st.sound.devices {
                 let r = a.cut_top(44.0).inset(0.0, 2.0);
                 choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
             }
             a.cut_top(12.0);
-            part(ui, a.cut_top(28.0), tr("Apps"), "ms-settings:apps-volume");
+            part(ui, a.cut_top(28.0), tr("Apps"));
             a.cut_top(4.0);
             sessions(ui, a);
         }
@@ -814,13 +809,8 @@ pub fn body(ui: &mut Ui, q: Quick) {
     }
 }
 
-/// A heading with the way to the page of Windows that can do more.
-fn part(ui: &mut Ui, r: Rect, title: &str, page: &str) {
-    let mut r = r.inset(4.0, 0.0);
-    let more = tr("Windows settings");
-    let b = ui.icon_button(r.cut_right(28.0).center(28.0, 28.0), g::SETTINGS, &pair(title, more), Act::Url(page.into()));
-    b.tip = Some(more.into());
-    ui.text(title, r, 12.5, 600, ui.c.dim);
+fn part(ui: &mut Ui, r: Rect, title: &str) {
+    ui.text(title, r.inset(4.0, 0.0), 12.5, 600, ui.c.dim);
 }
 
 fn under_way(connect: bool) -> &'static str {

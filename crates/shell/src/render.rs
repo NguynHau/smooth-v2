@@ -473,7 +473,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "settings-town" => {
             st.cfg.weather.town = None;
-            What::Settings(Page::Feeds)
+            What::Settings(Page::Weather)
         }
         "menu-sender" => What::Menu(Menu::Sender("Notes".into(), true)),
         "menu-tray" => {
@@ -495,7 +495,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-fonts" => What::Menu(Menu::Fonts),
         "menu-screens" => What::Menu(Menu::Screens),
         "menu-power" => What::Menu(Menu::Power),
-        "menu-bar" => What::Menu(Menu::Bar),
+        "menu-bar" => What::Menu(Menu::Bar(Page::Bar)),
         "menu-date" => What::Menu(Menu::Date),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
         "menu-drive" => What::Menu(Menu::Drive),

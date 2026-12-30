@@ -744,7 +744,7 @@ impl App {
             // Between the islands of a bar in one piece. Next to a panel this is outside, as anywhere else.
             if self.screens[n].on_band(&self.st, x, y) {
                 if button == Button::Right {
-                    self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+                    self.open_menu(What::Menu(Menu::Bar(Page::Bar)), self.screens[n].m.id, x, y);
                 } else if !self.panel().is_some_and(in_the_middle) {
                     self.close(true);
                 }
@@ -769,7 +769,8 @@ impl App {
             }
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
-                self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+                let monitor = self.screens[n].m.id;
+                self.open_menu(What::Menu(Menu::Bar(self.page_of(monitor, slot))), monitor, x, y);
             } else {
                 self.set_field(self.home_field().filter(|f| *f != Field::Find));
                 if let (Slot::Bar(i), Button::Left, true) = (slot, button, self.is_island(n, slot)) {
@@ -834,6 +835,13 @@ impl App {
             }
         });
     }
+    /// The settings of what is there on the bar.
+    fn page_of(&self, monitor: isize, slot: Slot) -> Page {
+        match slot {
+            Slot::Bar(i) => crate::views::settings::page_of(&self.st, monitor, i),
+            _ => Page::Bar,
+        }
+    }
     /// A panel that has grown out of an island takes its place, but is not the bar.
     fn is_island(&self, n: usize, slot: Slot) -> bool {
         matches!(slot, Slot::Bar(_)) && matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(_)))
@@ -887,7 +895,7 @@ impl App {
                             self.dirty |= topic::SEARCH;
                         }
                         let act = match (&spot.alt, slot) {
-                            (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
+                            (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar(self.page_of(monitor, slot)))),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);

@@ -87,7 +87,8 @@ pub enum Menu {
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
-    Bar,
+    /// Of the bar or an island on it, whose settings are on that page.
+    Bar(Page),
     /// The tools of Windows, as under Win+X.
     System,
     Power,
@@ -141,23 +142,55 @@ pub enum Page {
     General,
     Look,
     Bar,
-    /// What the islands are and show.
-    Islands,
-    /// Their icons on the bar, their windows and the switching between them.
-    Apps,
+    Pill,
     Home,
-    Quick,
-    Search,
+    Music,
     Alerts,
-    Keys,
+    /// The clock and what is next to it.
+    Status,
+    Calendar,
+    Weather,
+    Quick,
+    /// Their icons on the bar.
+    Apps,
+    Search,
+    /// Their previews and the switching between them.
+    Windows,
+    /// Which of the others there are, and where.
+    Islands,
+    Meters,
     Ai,
-    Feeds,
+    Keys,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 14] =
-        [Page::General, Page::Look, Page::Bar, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 20] = [
+        Page::General,
+        Page::Look,
+        Page::Bar,
+        Page::Pill,
+        Page::Home,
+        Page::Music,
+        Page::Alerts,
+        Page::Status,
+        Page::Calendar,
+        Page::Weather,
+        Page::Quick,
+        Page::Apps,
+        Page::Search,
+        Page::Windows,
+        Page::Islands,
+        Page::Meters,
+        Page::Ai,
+        Page::Keys,
+        Page::Privacy,
+        Page::About,
+    ];
+    /// Whether it is about a part of the island whose page is above it.
+    pub fn part(self) -> bool {
+        matches!(self, Page::Home | Page::Music | Page::Alerts | Page::Calendar | Page::Weather | Page::Quick | Page::Search | Page::Windows | Page::Meters | Page::Ai)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

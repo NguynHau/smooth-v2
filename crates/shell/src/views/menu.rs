@@ -193,7 +193,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
-        Menu::Bar => {
+        Menu::Bar(page) => {
             let mut v = vec![];
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth_v2"), Act::Open(What::Update)), None];
@@ -201,9 +201,12 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             if !super::bar::opens_quick(st) {
                 v.extend([i(g::WIFI[4], tr("Quick settings"), Act::Open(What::Quick(Quick::Main))), None]);
             }
+            v.push(i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(*page))));
+            // Unless that is where the settings are.
+            if *page != Page::Islands {
+                v.push(i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))));
+            }
             v.extend([
-                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-                i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe"))),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
@@ -265,6 +268,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url(util::system("taskmgr.exe"))),
                 i(g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+                i(g::SLIDERS, tr("Start settings"), Act::Open(What::Settings(Page::Search))),
                 i(g::FOLDER, tr("File Explorer"), Act::Url(util::files())),
                 i(g::SEARCH, tr("Search"), Act::Open(What::Start)),
                 i(g::WINDOW, tr("Run"), Act::RunDialog),

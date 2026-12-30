@@ -30,6 +30,7 @@ pub mod g {
     pub const NEXT: char = '\u{F8AD}';
     pub const REPEAT: char = '\u{E8EE}';
     pub const REPEAT_ONE: char = '\u{E8ED}';
+    pub const MUSIC: char = '\u{EC4F}';
     pub const PREV: char = '\u{F8AC}';
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
