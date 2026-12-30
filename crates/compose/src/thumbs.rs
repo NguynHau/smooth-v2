@@ -68,12 +68,15 @@ pub struct Thumbs {
     flight: Option<Flight>,
 }
 
-/// The picture of a window between its icon and its place, cut into level strips that bend together.
+/// The picture of a window between its icon and its place, cut into strips that bend together: level ones, or upright ones if
+/// the icon is beside it.
 struct Flight {
     all: IDCompositionVisual2,
     strips: Vec<Strip>,
+    /// Both turned, if it goes sideways.
     icon: Rect,
     to: Rect,
+    aside: bool,
 }
 struct Strip {
     id: isize,
@@ -225,17 +228,19 @@ impl Thumbs {
         }
     }
     /// Let the picture of a window pour out of its icon to its place, in pixels of our window, as far along as `way`
-    /// says, from 0 to 1. The compositor moves it. `false`: it cannot.
-    pub fn fly(&mut self, source: isize, icon: Rect, to: Rect, radius: f32, way: &Animated, now: Instant) -> bool {
+    /// says, from 0 to 1. `aside`: to the left or right instead of up or down. The compositor moves it. `false`: it cannot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fly(&mut self, source: isize, icon: Rect, to: Rect, aside: bool, radius: f32, way: &Animated, now: Instant) -> bool {
         self.end_flight();
         let win = self.win;
         let Some(t) = self.tree() else { return false };
         let Ok(all) = (unsafe { t.dev.CreateVisual() }) else { return false };
-        let n = (to.h / 36.0).clamp(12.0, 24.0) as usize;
+        let n = (if aside { to.w } else { to.h } / 36.0).clamp(12.0, 24.0) as usize;
         let mut strips = Vec::with_capacity(n);
-        let whole = (0..n).all(|i| strip(win, HWND(source as _), t, &all, to, radius, i, n).map(|s| strips.push(s)).is_some());
+        let whole = (0..n).all(|i| strip(win, HWND(source as _), t, &all, to, aside, radius, i, n).map(|s| strips.push(s)).is_some());
         let on = whole && unsafe { t.host.AddVisual(&all, false, None) }.is_ok();
-        self.flight = Some(Flight { all, strips, icon, to });
+        let turn = |r: Rect| if aside { pour::turned(r) } else { r };
+        self.flight = Some(Flight { all, strips, icon: turn(icon), to: turn(to), aside });
         let on = on && self.steer(way, now);
         if !on {
             self.end_flight();
@@ -267,7 +272,7 @@ impl Thumbs {
                 for (i, s) in f.strips.iter().enumerate() {
                     let next: Vec<_> = stops.iter().map(|p| pour::line(f.to, f.icon, (i + 1) as f32 / n as f32, *p)).collect();
                     let shapes: Vec<_> = line.iter().zip(&next).map(|(a, b)| pour::between(*a, *b, f.to.w, h)).collect();
-                    for (k, (row, column)) in [(0, 0), (1, 0), (3, 0), (1, 1), (3, 1), (1, 3)].into_iter().enumerate() {
+                    for (k, (row, column)) in pour::cells(f.aside).into_iter().enumerate() {
                         let values: Vec<f32> = shapes.iter().map(|m| m[k]).collect();
                         s.turn.SetMatrixElement(row, column, &along(&values)?)?;
                     }
@@ -394,28 +399,36 @@ fn live(win: HWND, source: HWND, size: SIZE, more: u32, t: &Tree) -> Option<(IUn
 
 /// One of `n` strips of the picture of a window that will be at `to`.
 #[allow(clippy::too_many_arguments)]
-fn strip(win: HWND, source: HWND, t: &Tree, all: &IDCompositionVisual2, to: Rect, radius: f32, i: usize, n: usize) -> Option<Strip> {
-    let h = to.h / n as f32;
+fn strip(win: HWND, source: HWND, t: &Tree, all: &IDCompositionVisual2, to: Rect, aside: bool, radius: f32, i: usize, n: usize) -> Option<Strip> {
+    // What the strip shows of the picture. All but the last reach under the next.
+    let lap = if i + 1 < n { LAP } else { 0.0 };
+    let (w, h, wide, high) = if aside { (to.w / n as f32, 0.0, to.w / n as f32 + lap, to.h) } else { (0.0, to.h / n as f32, to.w, to.h / n as f32 + lap) };
+    let (first, last) = (i == 0, i + 1 == n);
     // Without saying which part of the window: that would count from its invisible edge, and the picture would lie beside it.
     let (v, id) = live(win, source, SIZE { cx: to.w as i32, cy: to.h as i32 }, 0, t)?;
     let make = || -> Result<IDCompositionMatrixTransform3D> {
         unsafe {
             let v: IDCompositionVisual2 = v.cast()?;
+            v.SetOffsetX2(-w * i as f32)?;
             v.SetOffsetY2(-h * i as f32)?;
             let clip = t.dev.CreateRectangleClip()?;
             clip.SetLeft2(0.0)?;
             clip.SetTop2(0.0)?;
-            clip.SetRight2(to.w)?;
-            clip.SetBottom2(if i + 1 < n { h + LAP } else { h })?;
-            if i == 0 {
+            clip.SetRight2(wide)?;
+            clip.SetBottom2(high)?;
+            if first {
                 clip.SetTopLeftRadiusX2(radius)?;
                 clip.SetTopLeftRadiusY2(radius)?;
+            }
+            if if aside { last } else { first } {
                 clip.SetTopRightRadiusX2(radius)?;
                 clip.SetTopRightRadiusY2(radius)?;
             }
-            if i + 1 == n {
+            if if aside { first } else { last } {
                 clip.SetBottomLeftRadiusX2(radius)?;
                 clip.SetBottomLeftRadiusY2(radius)?;
+            }
+            if last {
                 clip.SetBottomRightRadiusX2(radius)?;
                 clip.SetBottomRightRadiusY2(radius)?;
             }

@@ -1425,7 +1425,7 @@ impl Overlay {
         // Places are those of the whole screen, so the window that draws has to be as large first.
         self.rising = true;
         self.fit(now);
-        if !self.thumbs.fly(h, here(icon), here(to), radius, way, now) {
+        if !self.thumbs.fly(h, here(icon), here(to), self.edge.upright(), radius, way, now) {
             self.rising = false;
             return false;
         }

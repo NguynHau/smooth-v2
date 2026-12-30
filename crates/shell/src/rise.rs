@@ -109,8 +109,8 @@ impl App {
         let icon = px(at.center(side, side), s.scale).offset(s.m.x as f32, s.m.y as f32);
         let (to, seen, round) = wins::home(h, s.last_size(h)?, self.places.get(&h).copied())?;
         let whole = |m: &util::Monitor| rect(m.x as f32, m.y as f32, m.w as f32, m.h as f32);
-        // One that fills the screen comes and goes the way of Windows, as do all beside an upright bar: they pour up or down.
-        if !self.st.cfg.look.genie || self.st.cfg.bar.edge.upright() || wins::maximized(h) || fills(seen, whole(&self.screen(to)?.m)) {
+        // One that fills the screen comes and goes the way of Windows.
+        if !self.st.cfg.look.genie || wins::maximized(h) || fills(seen, whole(&self.screen(to)?.m)) {
             return None;
         }
         // Both pictures end at the edge of the screen, so one that lies across two would be torn, with a bar on both or not.

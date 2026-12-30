@@ -27,6 +27,12 @@ fn glide(t: f32, a: f32, b: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The same place with its two directions exchanged. Beside the window everything here is as it is above and below, once it is
+/// turned like this.
+pub fn turned(r: Rect) -> Rect {
+    Rect { x: r.y, y: r.x, w: r.h, h: r.w }
+}
+
 /// Where a level line of the window is, `v` from 0 at its top to 1 at its bottom, when `p` of the way is done.
 /// The end far from the icon is pulled out first, and grows as wide as it is far; the near one stays in the icon until
 /// the rest is on its way.
@@ -47,6 +53,16 @@ pub fn line(win: Rect, icon: Rect, v: f32, p: f32) -> Line {
 pub fn between(top: Line, bottom: Line, w: f32, h: f32) -> [f32; 6] {
     let k = top.w / bottom.w;
     [top.w / w, (bottom.x * k - top.x) / h, top.x, (bottom.y * k - top.y) / h, top.y, (k - 1.0) / h]
+}
+
+/// Where the numbers of `between` belong in the matrix of a strip, as `(row, column)`. `aside`: they were made for turned
+/// places, and the strip itself stands upright.
+pub fn cells(aside: bool) -> [(i32, i32); 6] {
+    if aside {
+        [(1, 1), (0, 1), (3, 1), (0, 0), (3, 0), (0, 3)]
+    } else {
+        [(0, 0), (1, 0), (3, 0), (1, 1), (3, 1), (1, 3)]
+    }
 }
 
 #[cfg(test)]
@@ -90,6 +106,35 @@ mod tests {
                 let grown = (l.w - POINT) / (win.w - POINT);
                 assert!((pulled - grown).abs() < 0.2, "{p}: {pulled} {grown}");
             }
+        }
+    }
+    #[test]
+    fn beside_the_window_it_pours_sideways() {
+        let win = rect(300.0, 200.0, 1000.0, 700.0);
+        for icon in [rect(10.0, 500.0, 40.0, 40.0), rect(1870.0, 500.0, 40.0, 40.0)] {
+            let (n, w) = (20, win.w / 20.0);
+            // Where the compositor puts a point of an upright strip.
+            let at = |i: usize, p: f32, x: f32, y: f32| {
+                let line = |i: usize| line(turned(win), turned(icon), i as f32 / n as f32, p);
+                let mut m = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0f32]];
+                for ((row, column), v) in cells(true).into_iter().zip(between(line(i), line(i + 1), win.h, w)) {
+                    m[row as usize][column as usize] = v;
+                }
+                let to = |c: usize| x * m[0][c] + y * m[1][c] + m[3][c];
+                (to(0) / to(3), to(1) / to(3))
+            };
+            for i in 0..n {
+                for (x, y) in [(0.0, 0.0), (w, 0.0), (0.0, win.h), (w, win.h)] {
+                    let there = at(i, 1.0, x, y);
+                    assert!(close(there.0, win.x + i as f32 * w + x) && close(there.1, win.y + y), "{i}: {there:?}");
+                    let lamp = at(i, 0.0, x, y);
+                    assert!((lamp.0 - icon.cx()).abs() < 1.5 && (lamp.1 - icon.cy()).abs() < 1.5, "{i}: {lamp:?}");
+                }
+            }
+            // Halfway the side next to the icon is the narrow one.
+            let tall = |i: usize, x: f32| at(i, 0.5, x, win.h).1 - at(i, 0.5, x, 0.0).1;
+            let (left, right) = (tall(0, 0.0), tall(n - 1, w));
+            assert!(if icon.x < win.x { right > 3.0 * left } else { left > 3.0 * right }, "{left} {right}");
         }
     }
     #[test]

@@ -301,8 +301,8 @@ main thread may be waiting for the next frame then, so the hook has a thread of 
 rest and passes everything else on. The animation is still the one of Windows.
 
 With *Genie effect* a click on an icon does it another way (`shell/rise.rs`): a live picture of the window, cut into strips that
-the compositor bends, pours out of the icon or into it, and the animation of Windows is off for that window meanwhile. What fills
-the screen, lies on two of them or belongs to an upright bar still goes the way of Windows.
+the compositor bends, pours out of the icon or into it (sideways, in upright strips, if the bar is at the left or right), and the animation of Windows is off for that window meanwhile. What fills
+the screen or lies on two of them still goes the way of Windows.
 
 ## The profiles of a browser
 
