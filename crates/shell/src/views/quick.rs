@@ -1,5 +1,5 @@
 //! Quick settings: what the status island grows into.
-use super::bar::{battery_color, battery_glyph, device_color, device_glyph, net_glyph, percent, volume_glyph};
+use super::bar::{battery_color, device_color, device_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Theme, Tile};
@@ -14,6 +14,7 @@ use std::rc::Rc;
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
+const HEADING: f32 = 28.0;
 /// Where Windows has its Bluetooth devices, and pairs new ones.
 const DEVICES: &str = "ms-settings:bluetooth";
 
@@ -215,12 +216,9 @@ fn drives(st: &State) -> &[Drive] {
 fn drives_height(st: &State) -> f32 {
     drives(st).len() as f32 * 54.0
 }
-/// The icons in the background, and the last row.
+/// The icons in the background and their heading.
 fn foot_height(st: &State) -> f32 {
-    match tray(st).len().div_ceil(TRAY_COLS) {
-        0 => 36.0,
-        rows => 28.0 + rows as f32 * 42.0 + 8.0 + 36.0,
-    }
+    HEADING + tray(st).len().div_ceil(TRAY_COLS) as f32 * 42.0
 }
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
@@ -505,37 +503,25 @@ fn main(ui: &mut Ui, mut a: Rect) {
         drive(ui, a.cut_top(46.0), d);
         a.cut_top(8.0);
     }
+    // Last what runs in the background. Its heading stays without any icons, as it has the way to the settings at its end.
     let icons = tray(st);
-    if !icons.is_empty() {
-        let mut heading = a.cut_top(28.0).inset(4.0, 0.0);
-        let label = tr("Pin icons");
-        let width = ui.p.measure(label, 13.0, 600) + 40.0;
-        ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
-        ui.text(tr("In the background"), heading, 12.5, 600, c.dim);
-        tray_rows(ui, &mut a, &icons, TRAY_COLS);
-        a.cut_top(8.0);
+    let mut heading = a.cut_top(HEADING).inset(4.0, 0.0);
+    ui.icon_button(heading.cut_right(HEADING), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+    heading.cut_right(6.0);
+    let label = tr("Pin icons");
+    let width = ui.p.measure(label, 13.0, 600) + 40.0;
+    ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
+    heading.cut_right(8.0);
+    let title = tr("In the background");
+    let width = ui.p.measure(title, 12.5, 600) + 2.0;
+    ui.text(title, heading.cut_left(width.min(heading.w)), 12.5, 600, c.dim);
+    if let Some(m) = st.in_use.microphone.first().filter(|_| heading.w > 60.0) {
+        heading.cut_left(10.0);
+        ui.p.icon(g::MIC, heading.cut_left(16.0), 13.0, c.warn);
+        heading.cut_left(4.0);
+        ui.text(&st.app_name(m), heading, 12.5, 400, c.dim);
     }
-    let mut foot = a.cut_top(36.0);
-    ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
-    ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
-    if let Some(b) = &st.battery {
-        ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, battery_color(b, &c, c.text));
-        foot.cut_left(6.0);
-        let left = b.minutes.map(|m| format!(" · {}", smooth_core::i18n::span(m as i64 * 60))).unwrap_or_default();
-        let text = smooth_core::i18n::percent(b.percent) + &left;
-        let w = ui.p.measure(&text, 12.5, 400) + 2.0;
-        ui.text(&text, foot.cut_left(w), 12.5, 400, c.dim);
-        foot.cut_left(14.0);
-    }
-    if let Some(m) = st.in_use.microphone.first() {
-        ui.p.icon(g::MIC, foot.cut_left(20.0), 14.0, c.warn);
-        foot.cut_left(6.0);
-        let name = st.app_name(m);
-        let whole = tr("{} is listening").replace("{}", &name);
-        // Next to the battery there is often only room for the name.
-        ui.text(if ui.p.measure(&whole, 12.5, 400) <= foot.w { &whole } else { &name }, foot, 12.5, 400, c.dim);
-    }
+    tray_rows(ui, &mut a, &icons, TRAY_COLS);
 }
 
 /// A click opens it, the button lets go of it.
