@@ -372,6 +372,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Look => &[
             "look.theme",
             "look.glass",
+            "look.liquid",
             "look.tint",
             "look.shadows",
             "look.corners",
@@ -563,6 +564,10 @@ fn look(l: &mut List) {
             );
             if cfg.look.glass == Glass::Live && st.saving() {
                 l.note(tr("Power is being saved, so the glass is made from the wallpaper for now."));
+            }
+            // A plain colour has nothing behind it that could shine through.
+            if cfg.look.glass != Glass::Solid {
+                l.toggle(tr("Liquid glass"), tr("Clear islands with bright edges"), cfg.look.liquid, |c| c.look.liquid ^= true);
             }
         } else {
             l.note(tr("Transparency effects are switched off in Windows, so the glass is solid."));

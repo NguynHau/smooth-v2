@@ -62,6 +62,12 @@ the calm ones, and nothing moves without end: no sound wave, no title that scrol
 In a contrast theme (`State::contrast`) every colour is one of the theme, the glass is solid and has no shadow, and `Palette::edge` is set:
 `Ui::plate` and `Ui::chosen` draw an outline then, where a faint fill would not be seen.
 
+With `look.liquid` the islands (`What::Island`, not the panels they grow into) get a second, clearer piece over the ordinary one:
+`Glass::liquid` makes it when it is first wanted, and `Liquid` in `shapes` has its numbers. A curve holds back only what is bright
+behind dark glass, and what is dark behind light glass, so that text stays readable with hardly any tint. The edge is one bright
+line and four fainter ones inside it, lit from the upper left. Nothing of it runs while nothing moves. The look is modelled on the
+player bar of MotlySCL (GPL-3.0); its bending of what is behind needs the pixels there, which the compositor does not give away.
+
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 

@@ -827,6 +827,33 @@ pub mod tests {
         Ctx { apps: 0, monitor: 0, w: 1920.0, h, rest: None }
     }
 
+    /// Windows takes the effects of liquid glass, and the glass can change back and forth.
+    #[test]
+    fn glass_turns_liquid_and_back() {
+        use smooth_compose::{Backdrop, Glass, GlassStyle};
+        use smooth_core::color::Liquid;
+        use windows::core::Interface;
+        let easel = Easel::new();
+        let (st, none) = (state(), std::time::Duration::ZERO);
+        for backdrop in [Backdrop::Live, Backdrop::Wallpaper(easel.gfx.layer().unwrap().brush().cast().unwrap())] {
+            let mut style = GlassStyle::new(&easel.gfx, backdrop, 1.0, (0.3, 1.0), (0.0, 1.0)).unwrap();
+            let glass = Glass::new(&easel.gfx, (400.0, 100.0)).unwrap();
+            let parts = || glass.root.Children().unwrap().Count().unwrap();
+            let before = parts();
+            glass.style(&style, &st.pal).unwrap();
+            glass.liquid(true, &style, none).unwrap();
+            assert_eq!(parts(), before, "switched off, nothing of it is made");
+            style.liquid = Some(Liquid::new(&st.pal, 0.5));
+            glass.liquid(true, &style, none).unwrap();
+            assert_eq!(parts(), before + 1);
+            glass.bare(true, none).unwrap();
+            glass.liquid(false, &style, none).unwrap();
+            glass.liquid(true, &style, none).unwrap();
+            assert_eq!(parts(), before + 1, "it is made once");
+            glass.style(&style, &st.pal).unwrap();
+            assert_eq!(parts(), before);
+        }
+    }
     #[test]
     fn the_plus_adds_what_was_typed() {
         let easel = Easel::new();

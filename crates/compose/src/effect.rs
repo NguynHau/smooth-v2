@@ -10,6 +10,7 @@ use windows::Win32::System::WinRT::Graphics::Direct2D::*;
 pub enum Value {
     F32(f32),
     U32(u32),
+    Bool(bool),
 }
 
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
@@ -26,6 +27,15 @@ impl Effect {
     pub fn blur(source: IGraphicsEffectSource, sigma: f32) -> IGraphicsEffect {
         // Deviation, optimisation (balanced), border (hard: no transparent edge creeping in).
         Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], source }.into()
+    }
+    /// Every channel becomes `amplitude * value ^ exponent + offset`; what is see-through stays so.
+    pub fn curve(source: IGraphicsEffectSource, (amplitude, exponent, offset): (f32, f32, f32)) -> IGraphicsEffect {
+        let mut values = vec![];
+        for alpha in [false, false, false, true] {
+            values.extend([Value::F32(amplitude), Value::F32(exponent), Value::F32(offset), Value::Bool(alpha)]);
+        }
+        values.push(Value::Bool(true));
+        Effect { id: CLSID_D2D1GammaTransfer, values, source }.into()
     }
 }
 
@@ -52,6 +62,7 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
         match self.values.get(i as usize) {
             Some(Value::F32(v)) => PropertyValue::CreateSingle(*v)?.cast(),
             Some(Value::U32(v)) => PropertyValue::CreateUInt32(*v)?.cast(),
+            Some(Value::Bool(v)) => PropertyValue::CreateBoolean(*v)?.cast(),
             None => Err(E_INVALIDARG.into()),
         }
     }

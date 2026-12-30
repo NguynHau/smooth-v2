@@ -5,7 +5,7 @@
 use crate::effect::Effect;
 use crate::gfx::Gfx;
 use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{Color, Liquid, Palette};
 use smooth_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -44,6 +44,9 @@ pub struct GlassStyle {
     shadow_reach: f32,
     /// How far it falls, and which way.
     shadow_drop: (f32, f32),
+    /// What islands look like instead, if they do.
+    pub liquid: Option<Liquid>,
+    scale: f32,
 }
 
 impl GlassStyle {
@@ -64,7 +67,7 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop) })
+        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: None, scale })
     }
 }
 
@@ -118,6 +121,35 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// Clear glass over the ordinary one, made when it is first wanted, and whether it is to be seen.
+    wet: RefCell<Option<Wet>>,
+    wet_on: Cell<bool>,
+}
+
+/// What makes glass liquid: a clearer view of what is behind with light on it, and the bright edge.
+struct Wet {
+    body: [SpriteVisual; 3],
+    edge: ShapeVisual,
+}
+
+/// Colours from the upper left corner to the lower right one, or from top to bottom.
+fn gradient(c: &Compositor, slanted: bool, stops: &[(f32, Color)]) -> Result<CompositionLinearGradientBrush> {
+    let b = c.CreateLinearGradientBrush()?;
+    b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+    b.SetEndPoint(Vector2 { X: if slanted { 1.0 } else { 0.0 }, Y: 1.0 })?;
+    for (at, color) in stops {
+        b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(*color))?)?;
+    }
+    Ok(b)
+}
+
+/// What is behind, brought into a range in which text can be read, with its colours kept alive.
+fn clear(c: &Compositor, behind: &CompositionBrush, l: &Liquid) -> Result<CompositionBrush> {
+    let src = CompositionEffectSourceParameter::Create(h!("behind"))?.cast::<IGraphicsEffectSource>()?;
+    let fx = Effect::saturation(Effect::curve(src, l.curve).cast()?, l.saturation);
+    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+    brush.SetSourceParameter(h!("behind"), behind)?;
+    brush.cast()
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -197,6 +229,8 @@ impl Glass {
             lifted: Cell::new((0.0, 0.0)),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            wet: RefCell::new(None),
+            wet_on: Cell::new(false),
         })
     }
 
@@ -217,7 +251,94 @@ impl Glass {
         Ok(x)
     }
 
+    /// Make it liquid, or ordinary again. `style` always leaves it ordinary.
+    pub fn liquid(&self, on: bool, s: &GlassStyle, time: Duration) -> Result<()> {
+        let on = on && s.liquid.is_some();
+        let fresh = on && self.wet.borrow().is_none();
+        if let (true, Some(l)) = (fresh, &s.liquid) {
+            let w = self.pour(s, l)?;
+            self.wet.replace(Some(w));
+        }
+        if self.wet_on.replace(on) == on {
+            return Ok(());
+        }
+        self.dress(if fresh { Duration::ZERO } else { time })
+    }
+    fn pour(&self, s: &GlassStyle, l: &Liquid) -> Result<Wet> {
+        let c = &self.gfx.compositor;
+        let (lens, tint, sheen) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        let behind = match &s.backdrop {
+            Backdrop::Live => c.CreateHostBackdropBrush()?.cast()?,
+            Backdrop::Wallpaper(b) => b.clone(),
+            Backdrop::Solid => self.backdrop.Brush()?,
+        };
+        lens.SetBrush(&clear(c, &behind, l)?)?;
+        tint.SetBrush(&gradient(c, false, &[(0.0, l.tint.0), (1.0, l.tint.1)])?)?;
+        sheen.SetBrush(&gradient(c, false, &l.sheen)?)?;
+        let body = [lens, tint, sheen];
+        for (i, v) in body.iter().enumerate() {
+            if let (0, Backdrop::Wallpaper(_)) = (i, &s.backdrop) {
+                // Drawn as if it were the whole screen.
+                v.SetSize(self.rim.Size()?)?;
+            } else {
+                v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+                v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+            }
+        }
+
+        // The edge is one bright line with fainter ones inside it, as light gets lost in thick glass.
+        let edge = c.CreateShapeVisual()?;
+        edge.SetSize(self.rim.Size()?)?;
+        let (outer, inner) = (1.25 * s.scale, 1.5 * s.scale);
+        let lines = std::iter::once((0.0, outer, 1.0)).chain(Liquid::FALL.iter().enumerate().map(|(i, f)| (outer + inner * i as f32, inner, *f)));
+        for (from, thick, bright) in lines {
+            let inset = from + thick / 2.0;
+            let line = c.CreateRoundedRectangleGeometry()?;
+            let follow = |name: &HSTRING, e: String| line.StartAnimation(name, &self.expr(&HSTRING::from(e))?);
+            follow(h!("Offset"), format!("Vector2(g.px - g.w * g.ax + {inset}, g.py - g.h * g.ay + {inset})"))?;
+            follow(h!("Size"), format!("Vector2(Max(g.w - {0}, 0), Max(g.h - {0}, 0))", inset * 2.0))?;
+            let r = format!("Max(Min(g.r, Min(g.w, g.h) / 2) - {inset}, 0)");
+            follow(h!("CornerRadius"), format!("Vector2({r}, {r})"))?;
+            let shape = c.CreateSpriteShapeWithGeometry(&line)?;
+            shape.SetStrokeThickness(thick)?;
+            shape.SetStrokeBrush(&gradient(c, true, &l.rim.map(|(at, color)| (at, color.alpha(color.a * bright))))?)?;
+            edge.Shapes()?.Append(&shape)?;
+        }
+
+        // Nothing of it goes in before all of it is made.
+        let below = self.veil.Parent()?.Children()?;
+        for v in &body {
+            v.SetOpacity(0.0)?;
+            below.InsertBelow(v, &self.veil)?;
+        }
+        edge.SetOpacity(0.0)?;
+        self.root.Children()?.InsertAbove(&edge, &self.rim)?;
+        Ok(Wet { body, edge })
+    }
+    /// Show the parts that make up how it is to look now.
+    fn dress(&self, time: Duration) -> Result<()> {
+        let (whole, wet) = (!self.bare.get(), self.wet_on.get());
+        let show = |v: &Visual, on: bool| fade(v, None, if on { 1.0 } else { 0.0 }, time, Duration::ZERO);
+        let parts: [Visual; 3] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?];
+        parts.iter().try_for_each(|v| show(v, whole))?;
+        show(&self.rim.cast()?, whole && !wet)?;
+        if let Some(w) = &*self.wet.borrow() {
+            w.body.iter().try_for_each(|v| show(&v.cast()?, whole && wet))?;
+            show(&w.edge.cast()?, whole && wet)?;
+        }
+        Ok(())
+    }
+
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+        if let Some(w) = self.wet.take() {
+            for v in &w.body {
+                v.Parent()?.Children()?.Remove(v)?;
+            }
+            self.root.Children()?.Remove(&w.edge)?;
+        }
+        if self.wet_on.replace(false) {
+            self.dress(Duration::ZERO)?;
+        }
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -282,6 +403,9 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        if let Some(w) = &*self.wet.borrow() {
+            w.edge.SetSize(s)?;
+        }
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
@@ -387,8 +511,7 @@ impl Glass {
         if self.bare.replace(on) == on {
             return Ok(());
         }
-        let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
-        parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
+        self.dress(time)
     }
     /// It ends where windows begin, so it throws no shadow on them.
     pub fn flat(&self) -> Result<()> {

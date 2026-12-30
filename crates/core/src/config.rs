@@ -449,6 +449,8 @@ pub struct Switcher {
 pub struct Look {
     pub theme: Theme,
     pub glass: Glass,
+    /// The islands of the bar are clear, with a bright edge like a drop of water.
+    pub liquid: bool,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// How dark the shadows are, in per cent. At 0 there are none.
@@ -1115,6 +1117,7 @@ impl Default for Look {
         Self {
             theme: Theme::Auto,
             glass: Glass::Live,
+            liquid: false,
             tint: 0.3,
             shadows: 36.0,
             corners: 100.0,

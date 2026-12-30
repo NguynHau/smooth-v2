@@ -10,7 +10,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
-use smooth_core::color::Color;
+use smooth_core::color::{Color, Liquid};
 use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
@@ -463,6 +463,7 @@ impl Overlay {
             None => Backdrop::Live,
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?;
+        self.style.liquid = (st.cfg.look.liquid && !solid).then(|| Liquid::new(&st.pal, st.cfg.look.tint));
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -470,6 +471,7 @@ impl Overlay {
             // As in `refresh`, one that fails does not keep the others from it.
             done = done.and(s.redo(&cx, &self.style));
         }
+        done = done.and(self.pour(Duration::ZERO));
         if let Some(b) = &self.band {
             b.style(&self.style, &st.pal)?;
         }
@@ -545,6 +547,10 @@ impl Overlay {
             }
         }
         self.feeler.SetIsVisible(live)
+    }
+    /// Islands are liquid glass if that is wanted. What they grow into has more to read on it and stays ordinary.
+    fn pour(&self, time: Duration) -> Result<()> {
+        self.bar.iter().try_for_each(|(_, s)| s.glass.liquid(matches!(s.what, What::Island(_)), &self.style, time))
     }
     /// One strip of glass with everything on it, or a piece for each island.
     fn unite(&mut self, st: &State, motion: Motion, held: Option<Island>) -> Result<()> {
@@ -747,6 +753,8 @@ impl Overlay {
         }
 
         self.unite(st, motion, held.map(|h| h.0))?;
+        // An island without the effect is still an island.
+        note(self.pour(motion.popover()));
         self.trace(st, motion)?;
         self.feel(st)?;
         if first {
