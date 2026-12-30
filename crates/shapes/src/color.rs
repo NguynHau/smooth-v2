@@ -262,7 +262,12 @@ impl Palette {
 /// modelled on the player bar of MotlySCL (GPL-3.0), whose shader this imitates with what the compositor of Windows can do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Liquid {
-    /// What is behind becomes `.0 * value ^ .1 + .2`: dark glass holds back only what is bright, light glass only what is dark.
+    /// How much of what is seen through it is blurred. The rest is as sharp as without glass.
+    pub frost: f32,
+    /// A colour over what is behind, `.1 * brightness + .2` dense: dark glass covers only what is bright, light glass only what
+    /// is dark.
+    pub scrim: (Color, f32, f32),
+    /// The same for a picture of the wallpaper, which hides what is behind: it becomes `.0 * value ^ .1 + .2`.
     pub curve: (f32, f32, f32),
     pub saturation: f32,
     /// Top and bottom.
@@ -281,12 +286,15 @@ impl Liquid {
     pub fn new(p: &Palette, strength: f32) -> Self {
         let s = ((strength - 0.3) / 0.65).clamp(0.0, 1.0);
         let white = |a| Color::WHITE.alpha(a);
+        let scrim = if p.dark { (p.tint.1.alpha(1.0), 1.0, -0.3) } else { (Color::WHITE, -0.8, 0.5) };
         let (curve, body, sheen, rim) = if p.dark {
             ((0.45, 0.6, 0.0), 0.13 + 0.45 * s * s, (0.05, 0.05), [0.8, 0.5, 0.2, 0.34, 0.54])
         } else {
             ((0.45, 0.8, 0.55), 0.28 + 0.4 * s * s, (0.25, 0.03), [1.0, 0.8, 0.45, 0.6, 0.85])
         };
         Self {
+            frost: 0.2 + 0.6 * s * s,
+            scrim,
             curve,
             saturation: if p.dark { 1.5 } else { 1.34 },
             tint: (p.tint.0.alpha(body), p.tint.1.alpha(body + 0.04)),
@@ -338,9 +346,11 @@ mod tests {
             let p = Palette::new(dark, rgb(0xfb923c), strength);
             let l = Liquid::new(&p, strength);
             for v in (0..=20).map(|i| i as f32 / 20.0) {
-                let seen = (l.curve.0 * v.powf(l.curve.1) + l.curve.2).min(1.0);
-                let behind = Color { r: seen, g: seen, b: seen, a: 1.0 };
-                for (tint, sheen) in [(l.tint.0, l.sheen[0].1), (l.tint.1, l.sheen[2].1)] {
+                let grey = |v| Color { r: v, g: v, b: v, a: 1.0 };
+                let covered = grey(v).mix(l.scrim.0, (l.scrim.1 * v + l.scrim.2).clamp(0.0, 1.0));
+                let picture = grey((l.curve.0 * v.powf(l.curve.1) + l.curve.2).min(1.0));
+                let ends = [(l.tint.0, l.sheen[0].1), (l.tint.1, l.sheen[2].1)];
+                for (behind, (tint, sheen)) in [covered, picture].into_iter().flat_map(|b| ends.map(|e| (b, e))) {
                     let on = [tint, sheen].into_iter().fold(behind, |c, t| c.mix(t.alpha(1.0), t.a));
                     assert!(p.text.contrast(on) >= 4.5, "dark {dark}, {strength}, {v}: {}", p.text.contrast(on));
                 }

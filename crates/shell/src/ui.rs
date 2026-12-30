@@ -835,22 +835,26 @@ pub mod tests {
         use windows::core::Interface;
         let easel = Easel::new();
         let (st, none) = (state(), std::time::Duration::ZERO);
-        for backdrop in [Backdrop::Live, Backdrop::Wallpaper(easel.gfx.layer().unwrap().brush().cast().unwrap())] {
-            let mut style = GlassStyle::new(&easel.gfx, backdrop, 1.0, (0.3, 1.0), (0.0, 1.0)).unwrap();
+        let wallpaper = easel.gfx.layer().unwrap();
+        for picture in [false, true] {
+            let style = |liquid| {
+                let backdrop = if picture { Backdrop::Wallpaper(wallpaper.brush().cast().unwrap()) } else { Backdrop::Live };
+                GlassStyle::new(&easel.gfx, backdrop, 1.0, (0.3, 1.0), (0.0, 1.0), liquid).unwrap()
+            };
+            let (plain, wet) = (style(None), style(Some(Liquid::new(&st.pal, 0.5))));
             let glass = Glass::new(&easel.gfx, (400.0, 100.0)).unwrap();
             let parts = || glass.root.Children().unwrap().Count().unwrap();
             let before = parts();
-            glass.style(&style, &st.pal).unwrap();
-            glass.liquid(true, &style, none).unwrap();
+            glass.style(&plain, &st.pal).unwrap();
+            glass.liquid(true, &plain, none).unwrap();
             assert_eq!(parts(), before, "switched off, nothing of it is made");
-            style.liquid = Some(Liquid::new(&st.pal, 0.5));
-            glass.liquid(true, &style, none).unwrap();
-            assert_eq!(parts(), before + 1);
+            glass.liquid(true, &wet, none).unwrap();
+            assert_eq!(parts(), before + 2);
             glass.bare(true, none).unwrap();
-            glass.liquid(false, &style, none).unwrap();
-            glass.liquid(true, &style, none).unwrap();
-            assert_eq!(parts(), before + 1, "it is made once");
-            glass.style(&style, &st.pal).unwrap();
+            glass.liquid(false, &wet, none).unwrap();
+            glass.liquid(true, &wet, none).unwrap();
+            assert_eq!(parts(), before + 2, "it is made once");
+            glass.style(&wet, &st.pal).unwrap();
             assert_eq!(parts(), before);
         }
     }

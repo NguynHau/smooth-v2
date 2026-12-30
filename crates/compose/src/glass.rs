@@ -44,19 +44,23 @@ pub struct GlassStyle {
     shadow_reach: f32,
     /// How far it falls, and which way.
     shadow_drop: (f32, f32),
-    /// What islands look like instead, if they do.
-    pub liquid: Option<Liquid>,
+    /// What islands look like instead, if they do, and the shadow around them. There is none below clear glass, or it would
+    /// be seen through it.
+    liquid: Option<Liquid>,
+    halo: Option<CompositionNineGridBrush>,
     scale: f32,
 }
 
 impl GlassStyle {
     /// `round`: 1 for a shadow of round corners, 0 for one of square ones. `way`: where it falls, `(0, 1)` is down.
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, (strength, round): (f32, f32), way: (f32, f32)) -> Result<GlassStyle> {
-        let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale * round).round());
-        let make = || -> Result<CompositionNineGridBrush> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, (strength, round): (f32, f32), way: (f32, f32), liquid: Option<Liquid>) -> Result<GlassStyle> {
+        let reach = (34.0 * scale).round();
+        let drop = (reach * 0.18).round();
+        let drop = (way.0 * drop, way.1 * drop);
+        let make = |corner: f32, hole: Option<(f32, f32)>| -> Result<CompositionNineGridBrush> {
             let inset = reach + corner;
             let n = (inset * 2.0) as u32 + 2;
-            let px = shadow_pixels(n, reach, corner, strength);
+            let px = shadow_pixels(n, reach, corner, strength, hole);
             let layer = gfx.layer()?;
             layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
             layer.stretch()?;
@@ -65,25 +69,31 @@ impl GlassStyle {
             nine.SetSource(layer.brush())?;
             Ok(nine)
         };
-        let shadow = if strength > 0.0 { Some(make()?) } else { None };
-        let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: None, scale })
+        let shadow = if strength > 0.0 { Some(make((22.0 * scale * round).round(), None)?) } else { None };
+        // As round as an ordinary island, because here the inner side is seen too.
+        let halo = if strength > 0.0 && liquid.is_some() { Some(make((20.0 * scale * round).round(), Some(drop))?) } else { None };
+        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: drop, liquid, halo, scale })
     }
 }
 
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
+/// `hole`: leave out what is below the glass, and let the shadow fall that far from it.
+fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hole: Option<(f32, f32)>) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
+    let away = |x: f32, y: f32| {
+        let (qx, qy) = ((x - half).abs() - edge + corner, (y - half).abs() - edge + corner);
+        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner
+    };
+    let (dx, dy) = hole.unwrap_or_default();
     let mut out = Vec::with_capacity((n * n * 4) as usize);
     for y in 0..n {
         for x in 0..n {
-            let (px, py) = ((x as f32 + 0.5 - half).abs(), (y as f32 + 0.5 - half).abs());
-            let (qx, qy) = (px - edge + corner, py - edge + corner);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            let d = away(x - dx, y - dy);
             // A wide soft fall-off plus a tight contact shadow.
             let soft = (1.0 - (d / reach + 0.12).clamp(0.0, 1.0)).powi(3) * 0.62;
             let tight = (1.0 - (d / (reach * 0.22)).clamp(0.0, 1.0)).powi(2) * 0.30;
-            let a = ((soft + tight) * strength).clamp(0.0, 1.0);
+            let a = ((soft + tight) * strength).clamp(0.0, 1.0) * if hole.is_some() { (away(x, y) + 0.5).clamp(0.0, 1.0) } else { 1.0 };
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
@@ -126,8 +136,11 @@ pub struct Glass {
     wet_on: Cell<bool>,
 }
 
-/// What makes glass liquid: a clearer view of what is behind with light on it, and the bright edge.
+/// What makes glass liquid: a clear view of what is behind with light on it, the bright edge, and the shadow around it.
 struct Wet {
+    /// How much of the ordinary, blurred backdrop is left.
+    frost: f32,
+    halo: SpriteVisual,
     body: [SpriteVisual; 3],
     edge: ShapeVisual,
 }
@@ -143,10 +156,16 @@ fn gradient(c: &Compositor, slanted: bool, stops: &[(f32, Color)]) -> Result<Com
     Ok(b)
 }
 
-/// What is behind, brought into a range in which text can be read, with its colours kept alive.
-fn clear(c: &Compositor, behind: &CompositionBrush, l: &Liquid) -> Result<CompositionBrush> {
+/// What keeps text readable on clear glass. Live, it only covers what is too bright or too dark, and all else is seen through
+/// it. A picture of the wallpaper is brought into that range itself.
+fn guard(c: &Compositor, behind: &CompositionBrush, live: bool, l: &Liquid) -> Result<CompositionBrush> {
     let src = CompositionEffectSourceParameter::Create(h!("behind"))?.cast::<IGraphicsEffectSource>()?;
-    let fx = Effect::saturation(Effect::curve(src, l.curve).cast()?, l.saturation);
+    let fx = if live {
+        let (color, slope, offset) = l.scrim;
+        Effect::veil(src, (color.r, color.g, color.b), slope, offset)
+    } else {
+        Effect::saturation(Effect::curve(src, l.curve).cast()?, l.saturation)
+    };
     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
     brush.SetSourceParameter(h!("behind"), behind)?;
     brush.cast()
@@ -272,7 +291,8 @@ impl Glass {
             Backdrop::Wallpaper(b) => b.clone(),
             Backdrop::Solid => self.backdrop.Brush()?,
         };
-        lens.SetBrush(&clear(c, &behind, l)?)?;
+        let live = matches!(s.backdrop, Backdrop::Live);
+        lens.SetBrush(&guard(c, &behind, live, l)?)?;
         tint.SetBrush(&gradient(c, false, &[(0.0, l.tint.0), (1.0, l.tint.1)])?)?;
         sheen.SetBrush(&gradient(c, false, &l.sheen)?)?;
         let body = [lens, tint, sheen];
@@ -284,6 +304,14 @@ impl Glass {
                 v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
                 v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
             }
+        }
+
+        let halo = c.CreateSpriteVisual()?;
+        if let Some(b) = &s.halo {
+            let r = s.shadow_reach;
+            halo.SetBrush(b)?;
+            halo.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r}, 0)")))?)?;
+            halo.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + {0}, g.h + {0})", r * 2.0)))?)?;
         }
 
         // The edge is one bright line with fainter ones inside it, as light gets lost in thick glass.
@@ -313,18 +341,22 @@ impl Glass {
         }
         edge.SetOpacity(0.0)?;
         self.root.Children()?.InsertAbove(&edge, &self.rim)?;
-        Ok(Wet { body, edge })
+        halo.SetOpacity(0.0)?;
+        self.root.Children()?.InsertAtBottom(&halo)?;
+        Ok(Wet { frost: if live { l.frost } else { 1.0 }, halo, body, edge })
     }
     /// Show the parts that make up how it is to look now.
     fn dress(&self, time: Duration) -> Result<()> {
         let (whole, wet) = (!self.bare.get(), self.wet_on.get());
         let show = |v: &Visual, on: bool| fade(v, None, if on { 1.0 } else { 0.0 }, time, Duration::ZERO);
-        let parts: [Visual; 3] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?];
-        parts.iter().try_for_each(|v| show(v, whole))?;
-        show(&self.rim.cast()?, whole && !wet)?;
+        let left = self.wet.borrow().as_ref().filter(|_| wet).map_or(1.0, |w| w.frost);
+        fade(&self.backdrop, None, if whole { left } else { 0.0 }, time, Duration::ZERO)?;
+        let plain: [Visual; 3] = [self.shadow.cast()?, self.tint.cast()?, self.rim.cast()?];
+        plain.iter().try_for_each(|v| show(v, whole && !wet))?;
         if let Some(w) = &*self.wet.borrow() {
             w.body.iter().try_for_each(|v| show(&v.cast()?, whole && wet))?;
             show(&w.edge.cast()?, whole && wet)?;
+            show(&w.halo.cast()?, whole && wet)?;
         }
         Ok(())
     }
@@ -335,6 +367,7 @@ impl Glass {
                 v.Parent()?.Children()?.Remove(v)?;
             }
             self.root.Children()?.Remove(&w.edge)?;
+            self.root.Children()?.Remove(&w.halo)?;
         }
         if self.wet_on.replace(false) {
             self.dress(Duration::ZERO)?;
