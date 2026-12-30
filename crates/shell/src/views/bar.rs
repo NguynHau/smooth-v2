@@ -854,13 +854,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             }
             // A round place of its own at the start, which goes with the end of the island.
-            let logo = st.claude().filter(|_| cfg.open_claude);
-            if let Some(app) = logo {
+            let logo = cfg.open_claude && st.claude().is_some();
+            if logo {
                 f.x = 0.0;
                 f.add(H, |ui, r| {
-                    let s = ui.spot(r, tr("Open Claude Code"), H / 2.0, Act::App(app.id.clone()));
+                    let s = ui.spot(r, tr("Ask Claude"), H / 2.0, Act::Toggle(What::Ask));
                     s.alt = Act::Open(What::Menu(Menu::Bar(Page::Ai)));
-                    s.tip = Some(tr("Open Claude Code").into());
+                    s.tip = Some(tr("Ask Claude").into());
                     super::marks::draw(ui.p, "Claude", r.center(19.0, 19.0), if c.edge.is_some() { c.text } else { rgb(0xd97757) });
                 });
                 f.gap(2.0);
@@ -878,7 +878,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             for (i, (p, windows)) in all.iter().enumerate() {
                 let ringed = !windows.is_empty();
                 match i {
-                    0 if quiet && ringed && logo.is_none() => f.x = edge,
+                    0 if quiet && ringed && !logo => f.x = edge,
                     0 => f.gap(if f.down { 3.0 } else { 0.0 }),
                     _ => f.gap(if quiet && ringed { 8.0 } else { 12.0 }),
                 }
@@ -1809,7 +1809,7 @@ mod tests {
                 assert!(now.0 + now.1 > was.0 + was.1);
                 let spots = easel.draw(&st, ctx, now, |ui| draw(ui, Island::Ai)).spots;
                 let at = |x, y| &spots.iter().rfind(|s| s.r.contains(x, y)).unwrap().act;
-                assert!(matches!(at(20.0, 20.0), Act::App(id) if id == "claude"));
+                assert!(matches!(at(20.0, 20.0), Act::Toggle(What::Ask)));
                 assert!(matches!(at(now.0 - 4.0, now.1 - 4.0), Act::Toggle(What::Widget(Island::Ai))));
             }
         }

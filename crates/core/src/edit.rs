@@ -132,13 +132,22 @@ impl TextBox {
         self.anchor = self.caret;
         self.preedit = None;
     }
+    /// How many characters can still come in place of the selection.
+    fn room(&self) -> usize {
+        // Nothing that is typed here is longer; a whole log pasted by mistake is.
+        const MOST: usize = 2000;
+        let (a, b) = self.selection();
+        MOST.saturating_sub(self.len() - (b - a))
+    }
+    /// Whether all of that can come in.
+    pub fn takes(&self, s: &str) -> bool {
+        Self::clean_line(s).chars().count() <= self.room()
+    }
     pub fn insert(&mut self, s: &str) {
         // One line only: pasted line breaks become spaces.
         let clean = Self::clean_line(s);
         let (a, b) = self.selection();
-        // Nothing that is typed here is longer; a whole log pasted by mistake is.
-        const MOST: usize = 2000;
-        let clean: String = clean.chars().take(MOST.saturating_sub(self.len() - (b - a))).collect();
+        let clean: String = clean.chars().take(self.room()).collect();
         self.replace(a, b, &clean);
     }
     fn to(&self, m: Move) -> usize {
@@ -223,6 +232,13 @@ mod tests {
         t.go(Move::Start, false);
         t.delete(Move::Right);
         assert_eq!((t.text.as_str(), t.caret), ("ół", 0));
+    }
+    #[test]
+    fn it_says_when_something_is_too_long() {
+        let mut t = TextBox::new("ab");
+        assert!(t.takes(&"ệ".repeat(1998)) && !t.takes(&"ệ".repeat(1999)));
+        t.select_all();
+        assert!(t.takes(&"x".repeat(2000)));
     }
     #[test]
     fn selections() {

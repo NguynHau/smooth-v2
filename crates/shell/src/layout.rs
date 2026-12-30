@@ -165,6 +165,7 @@ pub fn room(st: &State, ctx: Ctx) -> f32 {
 pub fn widget_owner(what: &What) -> Option<Island> {
     match what {
         What::Weather | What::Calendar => Some(Island::Status),
+        What::Ask => Some(Island::Ai),
         // More apps belongs to the overflow button. Keep the app icons available.
         What::Widget(i) if *i != Island::Apps => Some(*i),
         _ => None,

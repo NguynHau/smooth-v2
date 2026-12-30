@@ -2889,6 +2889,8 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            // What was not sent yet is still there.
+            What::Ask => self.set_field(Some(Field::Ask)),
             What::Home | What::Calendar => {
                 // Without the music card there would be no button to leave them.
                 if !self.st.cfg.home.media && self.st.tab == Tab::Lyrics {

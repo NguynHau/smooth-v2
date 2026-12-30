@@ -30,6 +30,7 @@ fn abreast(st: &State, ctx: Ctx) -> usize {
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
+        What::Ask => (LIMITS_W, PAD * 2.0 + 30.0 + ASK + 24.0),
         What::Weather => (400.0, WEATHER + forecast(st, max) as f32 * FORECAST),
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
@@ -42,7 +43,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Gpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + CARD + st.stats.gpus.len().saturating_sub(1) as f32 * LINE + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
+            Island::Ai => (LIMITS_W, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -78,6 +79,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let mut a = ui.area.inset(PAD, PAD);
     let i = match w {
         What::Weather => return weather(ui, a),
+        What::Ask => return ask(ui, a),
         What::Windows(id) => return app_windows(ui, id),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
@@ -428,6 +430,23 @@ fn plans_height(st: &State) -> f32 {
     all.iter().sum::<f32>() + GAP * all.len().saturating_sub(1) as f32
 }
 
+/// As wide as the limits, which grow out of the same island.
+const LIMITS_W: f32 = 404.0;
+/// The field for a question.
+const ASK: f32 = 46.0;
+fn ask(ui: &mut Ui, mut a: Rect) {
+    let c = ui.c;
+    title(ui, &mut a, tr("Ask Claude"), "");
+    let mut r = a.cut_top(ASK);
+    let send = r.cut_right(ASK).center(38.0, 38.0);
+    r.cut_right(6.0);
+    ui.field(r, Field::Ask, tr("What should Claude do?"), None, 14.0);
+    ui.p.circle(send.cx(), send.cy(), 19.0, c.accent);
+    ui.p.icon(g::UP, send, 15.0, c.on_accent);
+    ui.spot(send, tr("Open Claude Code"), 19.0, Act::Submit(Field::Ask)).tip = Some(tr("Open Claude Code").into());
+    a.cut_top(8.0);
+    ui.text(tr("Enter opens Claude Code with this text"), a.cut_top(16.0), 12.0, 400, c.faint);
+}
 fn limits(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     let what = if st.cfg.ai.count == Count::Left { tr("what is left") } else { tr("what is used") };
@@ -808,6 +827,18 @@ mod tests {
         st.cfg.ai.accounts.insert("5".into(), Showing::Hidden);
         assert_eq!(plans(&st).count(), 4);
         assert_eq!(size(&st, ctx, &panel).1, PAD * 2.0 + 34.0 + plans_height(&st));
+    }
+
+    #[test]
+    fn a_question_is_as_wide_as_the_limits_and_can_be_sent() {
+        let (easel, st) = (Easel::new(), example());
+        let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, rest: None };
+        let (w, h) = size(&st, ctx, &What::Ask);
+        assert_eq!(w, size(&st, ctx, &What::Widget(Island::Ai)).0);
+        let spots = easel.draw(&st, ctx, (w, h), |ui| draw(ui, &What::Ask)).spots;
+        let field = spots.iter().find(|s| matches!(s.act, Act::Field(Field::Ask))).unwrap().r;
+        let send = spots.iter().find(|s| matches!(s.act, Act::Submit(Field::Ask))).unwrap().r;
+        assert!(field.right() <= send.x && send.right() <= w && field.bottom() < h);
     }
 
     #[test]

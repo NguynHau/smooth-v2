@@ -48,6 +48,8 @@ pub enum What {
     Shot,
     /// A new version, and what is new in it.
     Update,
+    /// Something to write to Claude.
+    Ask,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -216,6 +218,8 @@ pub enum Field {
     Calendar,
     /// A file or address with limits.
     Limits,
+    /// What Claude is asked.
+    Ask,
     Name,
     /// What the pill says at rest.
     Words,

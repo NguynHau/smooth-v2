@@ -242,6 +242,14 @@ pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// The link that opens Claude Code with this text in a new session. Windows takes no longer ones; without a text there is nothing
+/// to be too long.
+pub fn claude_code(text: &str) -> Option<String> {
+    const LONGEST: usize = 2000;
+    let link = if text.is_empty() { "claude://code/new".into() } else { format!("claude://code/new?q={}", encode(text)) };
+    (link.len() <= LONGEST).then_some(link)
+}
+
 /// `example.com/x`, `localhost:3000` or `192.168.1.1` typed into search is an address, `file.txt` is not.
 pub fn as_url(q: &str) -> Option<String> {
     let q = q.trim();
@@ -401,6 +409,12 @@ mod tests {
         for q in ["x", "42", "app тест", "rust-lang.org", "https://example.com", "Łódź"] {
             assert_eq!(other_layout(q), None, "{q}");
         }
+    }
+    #[test]
+    fn a_question_for_claude_stays_whole_or_is_no_link() {
+        assert_eq!(claude_code("Tóm tắt a&b #1").as_deref(), Some("claude://code/new?q=T%C3%B3m%20t%E1%BA%AFt%20a%26b%20%231"));
+        assert_eq!(claude_code("").as_deref(), Some("claude://code/new"));
+        assert!(claude_code(&"a".repeat(1900)).is_some() && claude_code(&"ệ".repeat(300)).is_none());
     }
     #[test]
     fn urls_and_shortcuts() {

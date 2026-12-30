@@ -1339,6 +1339,7 @@ impl App {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Ask => Some(Field::Ask),
             What::Settings(_) => Some(Field::Find),
             _ => None,
         }
@@ -1419,6 +1420,11 @@ impl App {
             }
             VK_V if ctrl => {
                 if let Some(s) = clipboard::read_text(host) {
+                    // A question without its end is worth little. It is still in the clipboard, for the app itself.
+                    if f == Field::Ask && !t.takes(&s) {
+                        self.say(tr("Press Ctrl+V in Claude"), tr("The text was too long for a link, so it has been copied"));
+                        return false;
+                    }
                     t.insert(&s);
                 }
             }

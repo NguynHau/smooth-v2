@@ -1297,7 +1297,7 @@ fn ai(l: &mut List) {
     let sub = l.room(Island::Ai);
     l.switch(tr("Show this island"), sub, on, Act::Set(Rc::new(move |c| c.bar.put(Island::Ai, (!on).then_some(Zone::Middle)))));
     if st.claude().is_some() {
-        l.toggle(tr("Open Claude Code"), tr("Its logo at the start of the island opens the app"), cfg.ai.open_claude, |c| c.ai.open_claude ^= true);
+        l.toggle(tr("Open Claude Code"), tr("Its logo at the start of the island takes what you write to the app"), cfg.ai.open_claude, |c| c.ai.open_claude ^= true);
     }
     l.section(tr("Notifications"));
     l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);

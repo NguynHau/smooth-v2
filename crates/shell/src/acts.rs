@@ -1164,6 +1164,17 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
+            Field::Ask => {
+                // Nothing written only opens it.
+                let link = smooth_core::search::claude_code(&text).or_else(|| if self.copy(&text) { smooth_core::search::claude_code("") } else { None });
+                let Some(link) = link else { return };
+                let whole = link.contains('?') || text.is_empty();
+                clear(self);
+                self.act(Act::Url(link), self.keyboard());
+                if !whole {
+                    self.say(tr("Press Ctrl+V in Claude"), tr("The text was too long for a link, so it has been copied"));
+                }
+            }
             Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
         }
     }
