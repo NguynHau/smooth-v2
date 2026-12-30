@@ -65,11 +65,11 @@ fn home() -> PathBuf {
     folder("LOCALAPPDATA", r"Programs\Smooth")
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth_v2.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\smooth-v2.lnk")
 }
-/// The one from when it had another name.
-fn old_shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
+/// Those from when it had other names.
+fn old_shortcuts() -> [PathBuf; 2] {
+    ["Smooth.lnk", "Smooth_v2.lnk"].map(|f| folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs").join(f))
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
@@ -81,7 +81,7 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth_v2 is still running")))
+    Err(wrong(tr("smooth-v2 is still running")))
 }
 
 /// Whether this is the installed copy, and not one that runs from where it was downloaded to.
@@ -104,7 +104,9 @@ pub fn install() -> Done {
     }
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
-    let _ = std::fs::remove_file(old_shortcut());
+    for f in old_shortcuts() {
+        let _ = std::fs::remove_file(f);
+    }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     for (k, v) in [
         ("DisplayName", APP),
@@ -145,7 +147,7 @@ pub fn refresh() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth_v2 from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove smooth-v2 from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let to = home().join("smooth.exe");
@@ -159,7 +161,7 @@ pub fn uninstall() -> Done {
         }
     }
     set_autostart(false)?;
-    for f in [shortcut(), old_shortcut()] {
+    for f in old_shortcuts().into_iter().chain([shortcut()]) {
         let _ = std::fs::remove_file(f);
     }
     crate::update::clean_beside(&to);
@@ -171,7 +173,7 @@ pub fn uninstall() -> Done {
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
-    ask(tr("Smooth_v2 has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("smooth-v2 has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -189,7 +191,7 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth_v2"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("smooth-v2"), MB_OK | MB_ICONERROR);
     }
 }
 

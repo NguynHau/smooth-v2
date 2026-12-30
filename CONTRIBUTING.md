@@ -1,4 +1,4 @@
-# Changing Smooth_v2
+# Changing smooth-v2
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
 Bugs and changes belong here on GitHub.
@@ -68,7 +68,7 @@ The command names the texts that were cut.
 2. Set the same version in `Cargo.toml`, there always with three numbers, and run `cargo check` so that `Cargo.lock` follows.
 3. Commit, then `git tag vx.y` and `git push origin main vx.y`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Every copy of Smooth_v2 offers the new version within six hours,
+[The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Every copy of smooth-v2 offers the new version within six hours,
 so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem

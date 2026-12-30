@@ -1,4 +1,4 @@
-# Day-to-day commands for Smooth_v2.
+# Day-to-day commands for smooth-v2.
 #   .\dev.ps1         stop the dev copy, build, start it again beside the Windows taskbar
 #   .\dev.ps1 check   formatting, lints and tests
 #   .\dev.ps1 stop    stop the dev copy

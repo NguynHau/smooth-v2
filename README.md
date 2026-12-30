@@ -1,4 +1,4 @@
-<h1 align="center">Smooth_v2</h1>
+<h1 align="center">smooth-v2</h1>
 
 <p align="center">Thanh taskbar và Start menu thay thế cho Windows 11, viết bằng Rust.<br>
 Mỗi phần trên thanh là một viên thuốc bằng kính, bấm vào thì phóng to thành bảng.</p>
@@ -79,7 +79,7 @@ Danh sách đầy đủ nằm ở [CHANGELOG.md](CHANGELOG.md).
 
 [Rust](https://www.rust-lang.org/) là ngôn ngữ biên dịch thẳng ra mã máy, nhanh ngang C++ nhưng trình biên dịch chặn sẵn nhiều lỗi bộ nhớ.
 
-| Đặc điểm của Rust | Smooth_v2 được gì |
+| Đặc điểm của Rust | smooth-v2 được gì |
 |---|---|
 | Không có bộ dọn rác | Không bị khựng giữa chừng để dọn bộ nhớ |
 | Kiểm tra bộ nhớ và luồng lúc biên dịch | Ít lỗi làm sập một chương trình phải chạy cả ngày |
@@ -140,7 +140,7 @@ Mỗi phím đều có thể trả lại cho Windows trong phần cài đặt.
 
 ## Nguồn gốc và giấy phép
 
-Smooth_v2 là bản phát triển riêng, dựa trên [Smooth](https://github.com/fursonek/smooth) 0.7.0 của fursonek và những người đóng góp.
+smooth-v2 là bản phát triển riêng, dựa trên [Smooth](https://github.com/fursonek/smooth) 0.7.0 của fursonek và những người đóng góp.
 
 | Phần | Giấy phép |
 |---|---|

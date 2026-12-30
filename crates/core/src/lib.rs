@@ -49,6 +49,6 @@ pub mod wheel;
 pub use smooth_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
-pub const APP: &str = "Smooth_v2";
+pub const APP: &str = "smooth-v2";
 /// The name of its folders and of its entries in Windows. It stays, so that settings and what was installed are found again.
 pub const HOME: &str = "Smooth";

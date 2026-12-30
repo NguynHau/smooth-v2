@@ -1,4 +1,4 @@
-# Smooth_v2
+# smooth-v2
 
 Bản phát triển riêng (từ v1.0, kho `NguynHau/smooth-v2`), dựng trên 0.7.0 của [Smooth](https://github.com/fursonek/smooth) (Rust, GPL-3.0): thanh taskbar và Start menu thay thế cho Windows 11.
 Trả lời người dùng bằng tiếng Việt, tránh thuật ngữ Git khi không cần.

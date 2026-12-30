@@ -14,20 +14,20 @@ those who use Smooth: what they will notice, in plain words.
 - Cài đặt nhanh gọn hơn. Wi-Fi và Bluetooth có hình tròn cam khi bật mà chưa kết nối.
 - Ngày trên thanh có thêm kiểu T4 30/12, dùng làm mặc định.
 - Bảng chính cao thêm một chút.
-- Kho mã nguồn đổi tên thành smooth-v2, cập nhật lấy từ địa chỉ mới.
+- Chương trình và kho mã nguồn đổi tên thành smooth-v2, cập nhật lấy từ địa chỉ mới.
 
 ## 1.0
 
-Bản đầu tiên của Smooth_v2, dựa trên Smooth 0.7.0.
+Bản đầu tiên của smooth-v2, dựa trên Smooth 0.7.0.
 
 - Viên thuốc tự phóng to thành bảng, bấm chỗ trống để thu lại.
 - Hiệu ứng thần đèn khi thu và mở cửa sổ, ở cả bốn cạnh màn hình.
 - Viên nhạc bay sang mép đối diện, có lời năm hàng, bấm lời để nhảy đoạn và hát lại một bài.
 - Start gọn một hàng, mặc định chỉ hiện ứng dụng đã ghim.
 - Lịch cả tháng có ngày âm Việt Nam, ngày lễ, sinh nhật các nhà toán học và sự kiện của bạn.
-- Cập nhật lấy từ kho riêng của Smooth_v2.
+- Cập nhật lấy từ kho riêng của smooth-v2.
 
-# Changes of Smooth before Smooth_v2
+# Changes of Smooth before smooth-v2
 
 ## 0.7.0
 

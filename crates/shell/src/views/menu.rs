@@ -208,7 +208,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         Menu::Bar(page) => {
             let mut v = vec![];
             if st.update.newer().is_some() {
-                v = vec![i(g::DOWNLOAD, tr("Update Smooth_v2"), Act::Open(What::Update)), None];
+                v = vec![i(g::DOWNLOAD, tr("Update smooth-v2"), Act::Open(What::Update)), None];
             }
             if !super::bar::opens_quick(st) {
                 v.extend([i(g::WIFI[4], tr("Quick settings"), Act::Open(What::Quick(Quick::Main))), None]);

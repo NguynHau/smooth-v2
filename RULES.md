@@ -1,4 +1,4 @@
-# Rule phát triển Smooth_v2
+# Rule phát triển smooth-v2
 
 Áp dụng cho mọi thay đổi. Khi hai rule mâu thuẫn, rule có số nhỏ hơn thắng.
 Nếu yêu cầu mới buộc phải phá một rule: dừng lại, nói rõ rule nào và hậu quả, chờ người dùng quyết định.
