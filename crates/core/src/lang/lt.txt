@@ -733,7 +733,6 @@ Accent = Akcento spalva
 As in Windows = Kaip „Windows“
 Automatic follows the wallpaper = Automatinė atitinka darbalaukio foną
 Search apps, files and the web = Ieškoti programų, failų ir žiniatinklyje
-Account settings = Paskyros nustatymai
 Pinned = Prisegta
 New folder = Naujas aplankas
 Folder name = Aplanko pavadinimas

@@ -1248,7 +1248,7 @@ impl Default for SearchCfg {
             pinned: true,
             recent: true,
             places: false,
-            all_apps: true,
+            all_apps: false,
             apps_as: AppsAs::Grid,
             folders: false,
             hidden: vec![],

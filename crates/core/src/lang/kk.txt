@@ -732,7 +732,6 @@ Accent = Екпін түсі
 As in Windows = Windows-тағыдай
 Automatic follows the wallpaper = Авто режимде түс тұсқағаздан алынады
 Search apps, files and the web = Қолданба, файл және интернеттен іздеу
-Account settings = Аккаунт параметрлері
 Pinned = Бекітілгендер
 New folder = Жаңа қалта
 Folder name = Қалта атауы

@@ -728,7 +728,6 @@ Accent = Akcent
 As in Windows = Podle Windows
 Automatic follows the wallpaper = Automatický se přizpůsobí tapetě
 Search apps, files and the web = Hledat aplikace, soubory a na webu
-Account settings = Nastavení účtu
 Pinned = Připnuté
 New folder = Nová složka
 Folder name = Název složky

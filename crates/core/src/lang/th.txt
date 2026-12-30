@@ -732,7 +732,6 @@ Accent = สีเน้น
 As in Windows = เหมือนใน Windows
 Automatic follows the wallpaper = โหมดอัตโนมัติจะปรับตามวอลเปเปอร์
 Search apps, files and the web = ค้นหาแอป ไฟล์ และเว็บ
-Account settings = การตั้งค่าบัญชี
 Pinned = ปักหมุดแล้ว
 New folder = โฟลเดอร์ใหม่
 Folder name = ชื่อโฟลเดอร์

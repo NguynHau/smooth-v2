@@ -734,7 +734,6 @@ Accent = Акцентен цвят
 As in Windows = Както в Windows
 Automatic follows the wallpaper = Автоматичният следва тапета
 Search apps, files and the web = Търсене на приложения, файлове и в мрежата
-Account settings = Настройки на акаунта
 Pinned = Закачени
 New folder = Нова папка
 Folder name = Име на папката

@@ -219,6 +219,8 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     let Some(i) = buttons(st, ctx.monitor, w) else { return own_size(st, sh, ctx, w) };
     let row = bar::size(st, sh, ctx, i);
     let own = own_size(st, sh, Ctx { h: ctx.h - row.1, ..ctx }, w);
+    // On both sides, as the apps can be in the middle of it. Apps that fill the screen leave no more than there is.
+    let row = if *w == What::Start { ((row.0 + 2.0 * start::corner_width(st)).min(ctx.w - 2.0 * st.cfg.bar.distance).max(row.0), row.1) } else { row };
     (own.0.max(row.0), own.1 + row.1)
 }
 fn own_size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
@@ -286,6 +288,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
     // These come and go, and the focus is kept by number.
     if let Some((i, r)) = row {
         bar::row(ui, i, r);
+        if *w == What::Start {
+            let line = rect(10.0, r.y, ui.p.area().w - 20.0, r.h);
+            start::corner(ui, line, r);
+        }
     }
 }
 fn view(ui: &mut Ui, w: &What) {

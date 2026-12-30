@@ -731,7 +731,6 @@ Accent = Rõhuvärv
 As in Windows = Nagu Windowsis
 Automatic follows the wallpaper = Automaatne järgib taustpilti
 Search apps, files and the web = Otsi rakendusi, faile ja veebist
-Account settings = Konto sätted
 Pinned = Kinnitatud
 New folder = Uus kaust
 Folder name = Kausta nimi

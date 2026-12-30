@@ -733,7 +733,6 @@ Accent = Poudarna barva
 As in Windows = Kot v sistemu Windows
 Automatic follows the wallpaper = Samodejna sledi ozadju
 Search apps, files and the web = Išči aplikacije, datoteke in po spletu
-Account settings = Nastavitve računa
 Pinned = Pripeto
 New folder = Nova mapa
 Folder name = Ime mape

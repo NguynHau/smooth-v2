@@ -727,7 +727,6 @@ Accent = एक्सेंट रंग
 As in Windows = Windows जैसा
 Automatic follows the wallpaper = स्वचालित वॉलपेपर के अनुसार चलता है
 Search apps, files and the web = ऐप्स, फ़ाइलें और वेब खोजें
-Account settings = खाता सेटिंग
 Pinned = पिन किए गए
 New folder = नया फ़ोल्डर
 Folder name = फ़ोल्डर का नाम

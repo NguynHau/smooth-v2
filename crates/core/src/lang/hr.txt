@@ -734,7 +734,6 @@ Accent = Boja isticanja
 As in Windows = Kao u sustavu Windows
 Automatic follows the wallpaper = Automatska prati pozadinsku sliku
 Search apps, files and the web = Traži aplikacije, datoteke i na webu
-Account settings = Postavke računa
 Pinned = Prikvačeno
 New folder = Nova mapa
 Folder name = Naziv mape

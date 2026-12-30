@@ -730,7 +730,6 @@ Accent = অ্যাকসেন্ট
 As in Windows = Windows-এর মতো
 Automatic follows the wallpaper = স্বয়ংক্রিয় ওয়ালপেপার অনুসরণ করে
 Search apps, files and the web = অ্যাপ, ফাইল আর ওয়েবে খোঁজো
-Account settings = অ্যাকাউন্ট সেটিংস
 Pinned = পিন করা
 New folder = নতুন ফোল্ডার
 Folder name = ফোল্ডারের নাম

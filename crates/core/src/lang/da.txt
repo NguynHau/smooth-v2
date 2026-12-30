@@ -731,7 +731,6 @@ Accent = Accentfarve
 As in Windows = Som i Windows
 Automatic follows the wallpaper = Automatisk følger baggrundsbilledet
 Search apps, files and the web = Søg i apps, filer og på nettet
-Account settings = Kontoindstillinger
 Pinned = Fastgjort
 New folder = Ny mappe
 Folder name = Mappenavn

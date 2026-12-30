@@ -124,7 +124,7 @@ fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
     let w = 2.0 * PAD + shape(st).0 as f32 * COLUMN;
     // In the middle of the screen it leaves the bar alone.
     let room = ctx.h - if st.cfg.search.start_at == StartAt::Middle { (2.0 * crate::layout::strip(st)).max(120.0) } else { 24.0 };
-    (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
+    (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + if beside_the_apps(st, ctx) { 0.0 } else { 50.0 } + PAD).min(room))
 }
 /// Where it is in the middle of the screen. The field stays where it is when typing turns Start into search.
 pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
@@ -133,43 +133,51 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 }
 
 pub fn draw(ui: &mut Ui) {
-    let (st, c) = (ui.st, ui.c);
+    let st = ui.st;
     let mut a = ui.area.inset(PAD, PAD);
     ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);
     }
-    let mut foot = a.cut_bottom(40.0);
-    a.cut_bottom(10.0);
+    if !beside_the_apps(st, ui.ctx) {
+        // On its own it has a line for them.
+        let foot = a.cut_bottom(40.0);
+        a.cut_bottom(10.0);
+        corner(ui, foot, foot);
+    }
     ui.out.body = Some((a, list_height(st)));
-
-    // From the right. The first one behind a menu, so that no single click turns the computer off.
-    let mut buttons =
-        vec![(g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))), (g::LOCK, tr("Lock"), Act::Session(Session::Lock)), (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into()))];
+}
+/// Whether Start has grown out of the island of the apps, which are still along its edge.
+fn beside_the_apps(st: &State, ctx: Ctx) -> bool {
+    super::buttons(st, ctx.monitor, &What::Start).is_some()
+}
+/// The buttons in the corner of Start, from the right. The first one behind a menu, so that no single click turns the computer off.
+fn commands(st: &State) -> Vec<(char, &'static str, Act)> {
+    let mut all = vec![(g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))), (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into()))];
     if st.cfg.search.places {
         // By the names Windows has for them, wherever they are.
-        buttons.extend(
+        all.extend(
             [(g::PICTURE, tr("Pictures"), "shell:My Pictures"), (g::DOWNLOAD, tr("Downloads"), "shell:Downloads"), (g::FILE, tr("Documents"), "shell:Personal")]
                 .map(|(gl, l, at)| (gl, l, Act::Url(at.into()))),
         );
     }
-    let me = foot.cut_left((foot.w - 40.0 * buttons.len() as f32).min(260.0));
-    let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
-    let name = Some(st.cfg.general.name.trim()).filter(|n| !n.is_empty()).unwrap_or(&st.user);
-    match st.user_picture.as_ref().and_then(|p| st.icon(p)) {
-        Some(b) => ui.p.image(&b, pic, 15.0, 1.0),
-        None => {
-            ui.p.fill(pic, 15.0, c.accent);
-            let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
-            ui.center(&initial, pic, 13.5, 600, c.on_accent);
-        }
-    }
-    ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
-    for (gl, l, act) in buttons {
-        let b = foot.cut_right(40.0);
-        ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
+    all
+}
+const COMMAND: f32 = 40.0;
+/// What they take of the line of the apps, with the distance to the edge.
+pub fn corner_width(st: &State) -> f32 {
+    commands(st).len() as f32 * COMMAND + EDGE
+}
+const EDGE: f32 = 10.0;
+/// Draw them at the end of `line`, or at its beginning if `apps` lie at the end.
+pub fn corner(ui: &mut Ui, line: Rect, apps: Rect) {
+    let all = commands(ui.st);
+    let w = all.len() as f32 * COMMAND;
+    let taken = line != apps && line.right() - apps.right() < w && apps.x - line.x >= w;
+    let mut r = if taken { rect(line.x, line.y, w, line.h) } else { rect(line.right() - w, line.y, w, line.h) };
+    for (gl, l, act) in all {
+        ui.icon_button(r.cut_right(COMMAND).center(36.0, 36.0), gl, l, act).tip = Some(l.into());
     }
 }
 fn recent(st: &State) -> usize {
@@ -528,6 +536,8 @@ mod tests {
     #[test]
     fn a_letter_leads_to_where_its_apps_are() {
         let mut st = state(Config::default());
+        assert!(!st.cfg.search.all_apps, "only the pins, unless one wants more");
+        st.cfg.search.all_apps = true;
         st.apps = ["Alpha", "Beta", "Bravo", "Calc", "Delta", "Echo", "Fax", "Golf"].map(|n| smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() }).into();
         let top = pins_height(&st, usize::MAX) + HEADING;
         assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + TILE)));

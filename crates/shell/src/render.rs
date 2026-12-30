@@ -241,13 +241,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "start-large" => {
-            (st.cfg.search.start_size, st.cfg.search.pinned) = (StartSize::Large, false);
-            // The one Windows shows for somebody without a picture.
-            st.user_picture = Some(r"C:\ProgramData\Microsoft\User Account Pictures\user-192.png".into());
+            (st.cfg.search.start_size, st.cfg.search.pinned, st.cfg.search.all_apps) = (StartSize::Large, false, true);
             What::Start
         }
         "start-list" => {
-            (st.cfg.search.apps_as, st.cfg.search.folders, st.cfg.search.recent) = (AppsAs::List, true, false);
+            (st.cfg.search.apps_as, st.cfg.search.folders, st.cfg.search.all_apps) = (AppsAs::List, true, true);
             for i in [2, 3, 4] {
                 st.apps[i].folder = "Accessories".into();
             }

@@ -731,7 +731,6 @@ Accent = Χρώμα έμφασης
 As in Windows = Όπως στα Windows
 Automatic follows the wallpaper = Το αυτόματο ακολουθεί την ταπετσαρία
 Search apps, files and the web = Αναζήτηση σε εφαρμογές, αρχεία και στον ιστό
-Account settings = Ρυθμίσεις λογαριασμού
 Pinned = Καρφιτσωμένα
 New folder = Νέος φάκελος
 Folder name = Όνομα φακέλου

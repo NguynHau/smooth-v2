@@ -737,7 +737,6 @@ Accent = رنگ تأکیدی
 As in Windows = مطابق ویندوز
 Automatic follows the wallpaper = حالت خودکار از تصویر زمینه پیروی می‌کند
 Search apps, files and the web = جستجوی برنامه‌ها، فایل‌ها و وب
-Account settings = تنظیمات حساب
 Pinned = پین‌شده
 New folder = پوشه جدید
 Folder name = نام پوشه

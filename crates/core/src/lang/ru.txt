@@ -729,7 +729,6 @@ Accent = Акцентный цвет
 As in Windows = Как в Windows
 Automatic follows the wallpaper = Автоматический цвет берётся из обоев
 Search apps, files and the web = Поиск приложений, файлов и сайтов
-Account settings = Настройки аккаунта
 Pinned = Закреплённые
 New folder = Новая папка
 Folder name = Имя папки

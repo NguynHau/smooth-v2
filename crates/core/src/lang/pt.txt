@@ -732,7 +732,6 @@ Accent = Destaque
 As in Windows = Como no Windows
 Automatic follows the wallpaper = Automático acompanha o papel de parede
 Search apps, files and the web = Pesquisar aplicativos, arquivos e a web
-Account settings = Configurações da conta
 Pinned = Fixados
 New folder = Nova pasta
 Folder name = Nome da pasta

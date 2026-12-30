@@ -727,7 +727,6 @@ Accent = Akcent
 As in Windows = Jak w Windows
 Automatic follows the wallpaper = Automatyczny dobiera kolor do tapety
 Search apps, files and the web = Szukaj aplikacji, plików i w internecie
-Account settings = Ustawienia konta
 Pinned = Przypięte
 New folder = Nowy folder
 Folder name = Nazwa folderu

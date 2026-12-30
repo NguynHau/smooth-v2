@@ -618,8 +618,6 @@ pub struct State {
     pub user: String,
     /// The typefaces there are, as of when the list was opened.
     pub fonts: Vec<String>,
-    /// The file of the picture of the account.
-    pub user_picture: Option<String>,
 
     pub apps: Vec<os::apps::App>,
     pub wins: Vec<os::wins::Win>,
@@ -858,7 +856,6 @@ impl State {
             now,
             user: String::new(),
             fonts: vec![],
-            user_picture: None,
             apps: vec![],
             wins: vec![],
             away: vec![],

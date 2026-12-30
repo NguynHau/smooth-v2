@@ -732,7 +732,6 @@ Accent = Колір акценту
 As in Windows = Як у Windows
 Automatic follows the wallpaper = Автоматичний колір береться зі шпалер
 Search apps, files and the web = Пошук програм, файлів і сайтів
-Account settings = Налаштування облікового запису
 Pinned = Закріплені
 New folder = Нова папка
 Folder name = Імʼя папки

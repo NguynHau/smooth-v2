@@ -730,7 +730,6 @@ Accent = Aksen
 As in Windows = Seperti di Windows
 Automatic follows the wallpaper = Otomatis mengikuti wallpaper
 Search apps, files and the web = Cari aplikasi, file, dan web
-Account settings = Pengaturan akun
 Pinned = Disematkan
 New folder = Folder baru
 Folder name = Nama folder

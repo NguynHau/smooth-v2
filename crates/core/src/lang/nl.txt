@@ -732,7 +732,6 @@ Accent = Accentkleur
 As in Windows = Zoals in Windows
 Automatic follows the wallpaper = Automatisch volgt de wallpaper
 Search apps, files and the web = Zoek in apps, bestanden en op het web
-Account settings = Accountinstellingen
 Pinned = Vastgemaakt
 New folder = Nieuwe map
 Folder name = Mapnaam

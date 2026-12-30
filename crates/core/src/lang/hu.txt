@@ -729,7 +729,6 @@ Accent = Kiemelőszín
 As in Windows = Mint a Windowsban
 Automatic follows the wallpaper = Az automatikus a háttérképet követi
 Search apps, files and the web = Alkalmazások, fájlok és a web keresése
-Account settings = Fiókbeállítások
 Pinned = Kitűzve
 New folder = Új mappa
 Folder name = Mappa neve

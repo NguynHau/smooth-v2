@@ -732,7 +732,6 @@ Accent = Vurgu rengi
 As in Windows = Windows ile aynı
 Automatic follows the wallpaper = Otomatik modda duvar kâğıdına göre seçilir
 Search apps, files and the web = Uygulamalarda, dosyalarda ve web’de ara
-Account settings = Hesap ayarları
 Pinned = Sabitlenenler
 New folder = Yeni klasör
 Folder name = Klasör adı

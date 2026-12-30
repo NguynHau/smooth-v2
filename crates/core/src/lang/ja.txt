@@ -731,7 +731,6 @@ Accent = アクセントカラー
 As in Windows = Windows と同じ
 Automatic follows the wallpaper = 自動では壁紙の色に合わせます
 Search apps, files and the web = アプリ、ファイル、Web を検索
-Account settings = アカウントの設定
 Pinned = ピン留め済み
 New folder = 新しいフォルダー
 Folder name = フォルダー名
