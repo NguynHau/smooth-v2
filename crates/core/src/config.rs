@@ -1075,6 +1075,8 @@ pub struct Ai {
     /// In the panel one card for each service, with its accounts in short lines.
     pub grouped: bool,
     pub warn: bool,
+    /// The logo of Claude at the start of the island, which opens the app.
+    pub open_claude: bool,
     /// By account. For the others see `usage::seats`.
     pub accounts: BTreeMap<String, Showing>,
 }
@@ -1327,6 +1329,7 @@ impl Default for Ai {
             detail: Detail::Rings,
             grouped: false,
             warn: true,
+            open_claude: false,
             accounts: BTreeMap::new(),
         }
     }

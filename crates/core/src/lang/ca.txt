@@ -1017,3 +1017,5 @@ Year = Any
 Opened in the last 14 days = Oberts els darrers 14 dies
 No files = Cap fitxer
 Start settings = Configuració d'Inici
+Open Claude Code = Obre Claude Code
+Its logo at the start of the island opens the app = El seu logotip al principi de l’illa obre l’aplicació

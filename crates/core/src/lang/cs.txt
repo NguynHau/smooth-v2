@@ -1009,3 +1009,5 @@ Year = Rok
 Opened in the last 14 days = Otevřeno za posledních 14 dní
 No files = Žádné soubory
 Start settings = Nastavení nabídky Start
+Open Claude Code = Otevřít Claude Code
+Its logo at the start of the island opens the app = Jeho logo na začátku ostrova otevře aplikaci

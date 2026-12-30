@@ -1010,3 +1010,5 @@ Year = Év
 Opened in the last 14 days = Megnyitva az elmúlt 14 napban
 No files = Nincsenek fájlok
 Start settings = Start beállításai
+Open Claude Code = Claude Code megnyitása
+Its logo at the start of the island opens the app = A sziget elején lévő logó megnyitja az alkalmazást

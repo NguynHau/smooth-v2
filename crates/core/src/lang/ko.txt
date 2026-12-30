@@ -1011,3 +1011,5 @@ Year = 연도
 Opened in the last 14 days = 최근 14일 동안 연 파일
 No files = 파일 없음
 Start settings = 시작 설정
+Open Claude Code = Claude Code 열기
+Its logo at the start of the island opens the app = 아일랜드 맨 앞의 로고로 앱을 엽니다

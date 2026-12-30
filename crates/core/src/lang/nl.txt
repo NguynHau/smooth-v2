@@ -1014,3 +1014,5 @@ Year = Jaar
 Opened in the last 14 days = Geopend in de afgelopen 14 dagen
 No files = Geen bestanden
 Start settings = Instellingen voor Start
+Open Claude Code = Claude Code openen
+Its logo at the start of the island opens the app = Het logo aan het begin van het eiland opent de app

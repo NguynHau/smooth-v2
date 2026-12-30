@@ -1012,3 +1012,5 @@ Year = 年
 Opened in the last 14 days = 过去 14 天内打开
 No files = 没有文件
 Start settings = “开始”设置
+Open Claude Code = 打开 Claude Code
+Its logo at the start of the island opens the app = 点击岛最前面的标志即可打开应用

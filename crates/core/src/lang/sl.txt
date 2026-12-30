@@ -1015,3 +1015,5 @@ Year = Leto
 Opened in the last 14 days = Odprto v zadnjih 14 dneh
 No files = Ni datotek
 Start settings = Nastavitve menija Začetek
+Open Claude Code = Odpri Claude Code
+Its logo at the start of the island opens the app = Logotip na začetku otoka odpre aplikacijo

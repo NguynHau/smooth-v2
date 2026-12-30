@@ -1829,7 +1829,8 @@ impl App {
                 self.mend_pins();
                 self.windows();
                 self.refresh_search();
-                self.dirty |= topic::APPS | topic::SEARCH;
+                // The app of Claude has a place among the limits.
+                self.dirty |= topic::APPS | topic::SEARCH | topic::LIMITS;
             }
             // Whoever writes may not be done yet.
             Msg::DataChanged => self.after(Tick::Reread, 300),

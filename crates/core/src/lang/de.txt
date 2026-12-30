@@ -1009,3 +1009,5 @@ Year = Jahr
 Opened in the last 14 days = In den letzten 14 Tagen geöffnet
 No files = Keine Dateien
 Start settings = Start-Einstellungen
+Open Claude Code = Claude Code öffnen
+Its logo at the start of the island opens the app = Das Logo am Anfang der Insel öffnet die App

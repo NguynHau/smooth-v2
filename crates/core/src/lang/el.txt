@@ -1013,3 +1013,5 @@ Year = Έτος
 Opened in the last 14 days = Άνοιξαν τις τελευταίες 14 ημέρες
 No files = Κανένα αρχείο
 Start settings = Ρυθμίσεις Έναρξης
+Open Claude Code = Άνοιγμα Claude Code
+Its logo at the start of the island opens the app = Το λογότυπο στην αρχή του νησιού ανοίγει την εφαρμογή

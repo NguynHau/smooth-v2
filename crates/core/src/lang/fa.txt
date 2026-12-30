@@ -1018,3 +1018,5 @@ Year = سال
 Opened in the last 14 days = بازشده در ۱۴ روز گذشته
 No files = فایلی نیست
 Start settings = تنظیمات استارت
+Open Claude Code = باز کردن Claude Code
+Its logo at the start of the island opens the app = نشان آن در ابتدای جزیره برنامه را باز می‌کند

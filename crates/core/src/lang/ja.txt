@@ -1012,3 +1012,5 @@ Year = 年
 Opened in the last 14 days = 過去14日間に開いたファイル
 No files = ファイルはありません
 Start settings = スタートの設定
+Open Claude Code = Claude Code を開く
+Its logo at the start of the island opens the app = アイランドの先頭のロゴからアプリを開きます

@@ -1013,3 +1013,5 @@ Year = Yıl
 Opened in the last 14 days = Son 14 günde açılanlar
 No files = Dosya yok
 Start settings = Başlat ayarları
+Open Claude Code = Claude Code’u aç
+Its logo at the start of the island opens the app = Adanın başındaki logo uygulamayı açar

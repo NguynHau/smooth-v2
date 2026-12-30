@@ -1013,3 +1013,5 @@ Year = Aasta
 Opened in the last 14 days = Avatud viimase 14 päeva jooksul
 No files = Faile pole
 Start settings = Stardi sätted
+Open Claude Code = Ava Claude Code
+Its logo at the start of the island opens the app = Logo saare alguses avab rakenduse

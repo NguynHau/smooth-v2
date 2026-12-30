@@ -1014,3 +1014,5 @@ Year = Năm
 Opened in the last 14 days = Đã mở trong 14 ngày qua
 No files = Không có file nào
 Start settings = Cài đặt Start
+Open Claude Code = Mở Claude Code
+Its logo at the start of the island opens the app = Logo ở đầu viên thuốc, bấm vào để mở ứng dụng

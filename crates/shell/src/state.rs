@@ -1539,6 +1539,10 @@ impl State {
     pub fn app_by(&self, by: Maker) -> Option<&os::apps::App> {
         by.apps().iter().find_map(|n| self.apps.iter().find(|a| a.name.starts_with(n)))
     }
+    /// The app of Claude, which has Claude Code in it.
+    pub fn claude(&self) -> Option<&os::apps::App> {
+        self.apps.iter().find(|a| a.name == "Claude")
+    }
     /// The window an agent works in, if it is known which processes run it: an app of its own, or the terminal.
     pub fn window(&self, a: &Agent) -> Option<&os::wins::Win> {
         a.within.iter().find_map(|p| self.wins.iter().find(|w| w.pid == *p))

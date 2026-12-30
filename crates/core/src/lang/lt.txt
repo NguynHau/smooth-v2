@@ -1015,3 +1015,5 @@ Year = Metai
 Opened in the last 14 days = Atidaryta per pastarąsias 14 dienų
 No files = Failų nėra
 Start settings = „Pradėti“ nustatymai
+Open Claude Code = Atidaryti Claude Code
+Its logo at the start of the island opens the app = Logotipas salos pradžioje atidaro programą

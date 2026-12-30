@@ -1012,3 +1012,5 @@ Year = Tahun
 Opened in the last 14 days = Dibuka dalam 14 hari terakhir
 No files = Tidak ada file
 Start settings = Pengaturan Mulai
+Open Claude Code = Buka Claude Code
+Its logo at the start of the island opens the app = Logonya di awal pulau membuka aplikasi

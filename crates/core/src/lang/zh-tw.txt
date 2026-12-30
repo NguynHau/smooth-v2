@@ -1012,3 +1012,5 @@ Year = 年
 Opened in the last 14 days = 過去 14 天內開啟
 No files = 沒有檔案
 Start settings = 「開始」設定
+Open Claude Code = 開啟 Claude Code
+Its logo at the start of the island opens the app = 點擊島最前面的標誌即可開啟應用程式

@@ -1014,3 +1014,5 @@ Year = ปี
 Opened in the last 14 days = เปิดใน 14 วันที่ผ่านมา
 No files = ไม่มีไฟล์
 Start settings = การตั้งค่าเมนูเริ่ม
+Open Claude Code = เปิด Claude Code
+Its logo at the start of the island opens the app = โลโก้ที่ต้นเกาะใช้เปิดแอป

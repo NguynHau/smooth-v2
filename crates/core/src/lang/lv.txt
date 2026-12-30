@@ -1015,3 +1015,5 @@ Year = Gads
 Opened in the last 14 days = Atvērti pēdējās 14 dienās
 No files = Nav failu
 Start settings = Sākt iestatījumi
+Open Claude Code = Atvērt Claude Code
+Its logo at the start of the island opens the app = Logotips salas sākumā atver lietotni

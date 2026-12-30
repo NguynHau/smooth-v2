@@ -1010,3 +1010,5 @@ Year = Год
 Opened in the last 14 days = Открыты за последние 14 дней
 No files = Нет файлов
 Start settings = Настройки меню «Пуск»
+Open Claude Code = Открыть Claude Code
+Its logo at the start of the island opens the app = Логотип в начале острова открывает приложение

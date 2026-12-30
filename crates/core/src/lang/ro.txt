@@ -1011,3 +1011,5 @@ Year = An
 Opened in the last 14 days = Deschise în ultimele 14 zile
 No files = Niciun fișier
 Start settings = Setări Start
+Open Claude Code = Deschide Claude Code
+Its logo at the start of the island opens the app = Sigla de la începutul insulei deschide aplicația

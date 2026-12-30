@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::{Maker, Phase};
 use smooth_core::bluetooth::{rings, DeviceKind};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Ai, AtRest, Bar, Count, DateShows, Desks, Detail, DiskShows, Edge, GpuShows, Island, Marks, Meters, Percentage, Several, Showing, StartButton, Status, Symbol};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
@@ -853,6 +853,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     all.insert(0, (None, first));
                 }
             }
+            // A round place of its own at the start, which goes with the end of the island.
+            let logo = st.claude().filter(|_| cfg.open_claude);
+            if let Some(app) = logo {
+                f.x = 0.0;
+                f.add(H, |ui, r| {
+                    let s = ui.spot(r, tr("Open Claude Code"), H / 2.0, Act::App(app.id.clone()));
+                    s.alt = Act::Open(What::Menu(Menu::Bar(Page::Ai)));
+                    s.tip = Some(tr("Open Claude Code").into());
+                    super::marks::draw(ui.p, "Claude", r.center(19.0, 19.0), if c.edge.is_some() { c.text } else { rgb(0xd97757) });
+                });
+                f.gap(2.0);
+            }
             if all.is_empty() {
                 if f.down {
                     f.add(24.0, |ui, r| ui.p.icon(g::BOLT, r, 15.0, c.dim));
@@ -866,7 +878,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             for (i, (p, windows)) in all.iter().enumerate() {
                 let ringed = !windows.is_empty();
                 match i {
-                    0 if quiet && ringed => f.x = edge,
+                    0 if quiet && ringed && logo.is_none() => f.x = edge,
                     0 => f.gap(if f.down { 3.0 } else { 0.0 }),
                     _ => f.gap(if quiet && ringed { 8.0 } else { 12.0 }),
                 }
@@ -1776,6 +1788,32 @@ mod tests {
         assert_eq!((says(Count::Used), says(Count::Left)), ("62% used".into(), "38% left".into()));
     }
 
+    #[test]
+    fn the_logo_of_claude_is_at_the_start_and_the_rest_still_opens_the_limits() {
+        use super::*;
+        use crate::ui::tests::{screen, state, Easel};
+        let (easel, mut st) = (Easel::new(), state());
+        let sh = &easel.gfx.shared;
+        let ctx = screen(1080.0);
+        let apps = std::mem::take(&mut st.apps);
+        for detail in [Detail::Rings, Detail::Names] {
+            for edge in [smooth_core::config::Edge::Bottom, smooth_core::config::Edge::Left] {
+                (st.cfg.ai.detail, st.cfg.bar.edge, st.cfg.ai.open_claude) = (detail, edge, false);
+                let was = size(&st, sh, ctx, Island::Ai);
+                st.cfg.ai.open_claude = true;
+                st.apps.clear();
+                assert_eq!(size(&st, sh, ctx, Island::Ai), was, "without the app there is nothing to open");
+                st.apps = apps.clone();
+                st.apps.push(smooth_platform::apps::App { id: "claude".into(), name: "Claude".into(), ..Default::default() });
+                let now = size(&st, sh, ctx, Island::Ai);
+                assert!(now.0 + now.1 > was.0 + was.1);
+                let spots = easel.draw(&st, ctx, now, |ui| draw(ui, Island::Ai)).spots;
+                let at = |x, y| &spots.iter().rfind(|s| s.r.contains(x, y)).unwrap().act;
+                assert!(matches!(at(20.0, 20.0), Act::App(id) if id == "claude"));
+                assert!(matches!(at(now.0 - 4.0, now.1 - 4.0), Act::Toggle(What::Widget(Island::Ai))));
+            }
+        }
+    }
     #[test]
     fn a_meter_is_painted_again_only_when_it_says_something_else() {
         use super::*;

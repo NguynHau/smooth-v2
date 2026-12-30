@@ -1009,3 +1009,5 @@ Year = साल
 Opened in the last 14 days = पिछले 14 दिनों में खोली गई
 No files = कोई फ़ाइल नहीं
 Start settings = स्टार्ट सेटिंग
+Open Claude Code = Claude Code खोलें
+Its logo at the start of the island opens the app = द्वीप की शुरुआत में इसका लोगो ऐप खोलता है

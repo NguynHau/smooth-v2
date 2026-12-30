@@ -1014,3 +1014,5 @@ Year = Жыл
 Opened in the last 14 days = Соңғы 14 күнде ашылған
 No files = Файлдар жоқ
 Start settings = Бастау параметрлері
+Open Claude Code = Claude Code ашу
+Its logo at the start of the island opens the app = Аралдың басындағы логотип қолданбаны ашады

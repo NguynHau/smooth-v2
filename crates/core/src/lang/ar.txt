@@ -1018,3 +1018,5 @@ Year = سنة
 Opened in the last 14 days = فُتحت في آخر 14 يومًا
 No files = لا توجد ملفات
 Start settings = إعدادات ابدأ
+Open Claude Code = فتح Claude Code
+Its logo at the start of the island opens the app = شعاره على حافة الجزيرة يفتح التطبيق

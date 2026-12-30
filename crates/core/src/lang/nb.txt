@@ -1014,3 +1014,5 @@ Year = År
 Opened in the last 14 days = Åpnet de siste 14 dagene
 No files = Ingen filer
 Start settings = Innstillinger for Start
+Open Claude Code = Åpne Claude Code
+Its logo at the start of the island opens the app = Logoen først på øya åpner appen
