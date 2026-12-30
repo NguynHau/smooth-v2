@@ -7,7 +7,7 @@ Trả lời người dùng bằng tiếng Việt, tránh thuật ngữ Git khi k
 
 ## Phạm vi
 
-- Chỉ sửa trong thư mục này. `D:\Project_github\smooth` (0.6.0) và `D:\Project_github\my_smooth` (bản trước) để đối chiếu, không sửa.
+- Chỉ sửa trong thư mục này.
 - Làm đúng việc được yêu cầu, không tự tạo thêm file, nhánh hay tính năng.
 - Hỏi trước khi: chạy `--install` hoặc `--uninstall`, xóa thư mục, cài phần mềm, thêm dependency, push lên GitHub.
 
