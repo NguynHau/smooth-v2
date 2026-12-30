@@ -242,12 +242,42 @@ pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-/// The link that opens Claude Code with this text in a new session. Windows takes no longer ones; without a text there is nothing
-/// to be too long.
-pub fn claude_code(text: &str) -> Option<String> {
+/// The link that opens Claude Code with this text in a new session, and how much of the text it carries: Windows takes no longer ones.
+pub fn claude_code(text: &str) -> (String, &str) {
     const LONGEST: usize = 2000;
-    let link = if text.is_empty() { "claude://code/new".into() } else { format!("claude://code/new?q={}", encode(text)) };
-    (link.len() <= LONGEST).then_some(link)
+    let mut link = String::from(if text.is_empty() { "claude://code/new" } else { "claude://code/new?q=" });
+    for (i, c) in text.char_indices() {
+        let more = encode(c.encode_utf8(&mut [0; 4]));
+        if link.len() + more.len() > LONGEST {
+            return (link, &text[..i]);
+        }
+        link += &more;
+    }
+    (link, text)
+}
+/// What stands in a chat box, seen from a text that is on its way there.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ChatBox {
+    /// All of it: it can be sent.
+    Whole,
+    /// Only what the link carried: the rest has to follow.
+    Start,
+    /// Nothing, or something else.
+    Other,
+}
+pub fn chat_box(there: &str, whole: &str, carried: &str) -> ChatBox {
+    // The box ends with a line break and shows some spaces as others.
+    let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '\u{200b}' | '\u{feff}')).collect::<String>();
+    let there = bare(there);
+    if there.is_empty() {
+        ChatBox::Other
+    } else if there == bare(whole) {
+        ChatBox::Whole
+    } else if there == bare(carried) {
+        ChatBox::Start
+    } else {
+        ChatBox::Other
+    }
 }
 
 /// `example.com/x`, `localhost:3000` or `192.168.1.1` typed into search is an address, `file.txt` is not.
@@ -411,10 +441,21 @@ mod tests {
         }
     }
     #[test]
-    fn a_question_for_claude_stays_whole_or_is_no_link() {
-        assert_eq!(claude_code("Tóm tắt a&b #1").as_deref(), Some("claude://code/new?q=T%C3%B3m%20t%E1%BA%AFt%20a%26b%20%231"));
-        assert_eq!(claude_code("").as_deref(), Some("claude://code/new"));
-        assert!(claude_code(&"a".repeat(1900)).is_some() && claude_code(&"ệ".repeat(300)).is_none());
+    fn a_link_to_claude_carries_what_fits() {
+        assert_eq!(claude_code("Tóm tắt a&b #1"), ("claude://code/new?q=T%C3%B3m%20t%E1%BA%AFt%20a%26b%20%231".into(), "Tóm tắt a&b #1"));
+        assert_eq!(claude_code(""), ("claude://code/new".into(), ""));
+        let long = "ệ".repeat(300);
+        let (link, carried) = claude_code(&long);
+        assert_eq!(carried.chars().count(), 220);
+        assert!(link.len() <= 2000 && link.ends_with(&encode("ệ")));
+    }
+    #[test]
+    fn only_the_very_text_is_sent() {
+        assert_eq!(chat_box("Xin\u{a0}chào\n", "Xin chào", "Xin chào"), ChatBox::Whole);
+        assert_eq!(chat_box("Xin", "Xin chào", "Xin"), ChatBox::Start);
+        for other in ["", "\n", "Xin c", "Xin chào bạn"] {
+            assert_eq!(chat_box(other, "Xin chào", "Xin"), ChatBox::Other, "{other:?}");
+        }
     }
     #[test]
     fn urls_and_shortcuts() {

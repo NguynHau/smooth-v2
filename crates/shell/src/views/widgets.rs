@@ -432,20 +432,13 @@ fn plans_height(st: &State) -> f32 {
 
 /// As wide as the limits, which grow out of the same island.
 const LIMITS_W: f32 = 404.0;
-/// The field for a question.
-const ASK: f32 = 46.0;
+/// The field for a question: three rows.
+const ASK: f32 = 76.0;
 fn ask(ui: &mut Ui, mut a: Rect) {
-    let c = ui.c;
     title(ui, &mut a, tr("Ask Claude"), "");
-    let mut r = a.cut_top(ASK);
-    let send = r.cut_right(ASK).center(38.0, 38.0);
-    r.cut_right(6.0);
-    ui.field(r, Field::Ask, tr("What should Claude do?"), None, 14.0);
-    ui.p.circle(send.cx(), send.cy(), 19.0, c.accent);
-    ui.p.icon(g::UP, send, 15.0, c.on_accent);
-    ui.spot(send, tr("Open Claude Code"), 19.0, Act::Submit(Field::Ask)).tip = Some(tr("Open Claude Code").into());
+    ui.area(a.cut_top(ASK), Field::Ask, tr("What should Claude do?"), 14.0);
     a.cut_top(8.0);
-    ui.text(tr("Enter opens Claude Code with this text"), a.cut_top(16.0), 12.0, 400, c.faint);
+    ui.text(tr("Enter sends this to Claude Code"), a.cut_top(16.0), 12.0, 400, ui.c.faint);
 }
 fn limits(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
@@ -830,15 +823,15 @@ mod tests {
     }
 
     #[test]
-    fn a_question_is_as_wide_as_the_limits_and_can_be_sent() {
+    fn a_question_is_as_wide_as_the_limits_and_has_three_rows() {
         let (easel, st) = (Easel::new(), example());
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, rest: None };
         let (w, h) = size(&st, ctx, &What::Ask);
         assert_eq!(w, size(&st, ctx, &What::Widget(Island::Ai)).0);
-        let spots = easel.draw(&st, ctx, (w, h), |ui| draw(ui, &What::Ask)).spots;
-        let field = spots.iter().find(|s| matches!(s.act, Act::Field(Field::Ask))).unwrap().r;
-        let send = spots.iter().find(|s| matches!(s.act, Act::Submit(Field::Ask))).unwrap().r;
-        assert!(field.right() <= send.x && send.right() <= w && field.bottom() < h);
+        let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, &What::Ask));
+        let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Ask))).unwrap().r;
+        assert!(field.right() <= w && field.bottom() < h);
+        assert_eq!(((field.h - 16.0) / crate::ui::row_height(14.0)) as usize, 3);
     }
 
     #[test]

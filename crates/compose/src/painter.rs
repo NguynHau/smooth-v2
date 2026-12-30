@@ -236,6 +236,28 @@ impl Shared {
             Ok((l, m.widthIncludingTrailingWhitespace))
         }
     }
+    /// Where the rows of a typed text begin and end when it is broken into lines of this width, in characters.
+    pub fn rows(&self, text: &str, size: f32, weight: u16, width: f32) -> Vec<(usize, usize)> {
+        let mut found = vec![DWRITE_LINE_METRICS::default(); text.encode_utf16().count() + 1];
+        let mut n = 0;
+        let ok = self.layout(text, size, weight, Some(width)).and_then(|l| unsafe { l.GetLineMetrics(Some(&mut found), &mut n) });
+        let mut chars = text.chars();
+        let mut at = 0;
+        let mut rows = vec![];
+        for m in found.iter().take(if ok.is_ok() { n as usize } else { 0 }) {
+            let (from, mut units) = (at, 0);
+            while units < m.length as usize {
+                let Some(c) = chars.next() else { break };
+                units += c.len_utf16();
+                at += 1;
+            }
+            rows.push((from, at));
+        }
+        if rows.is_empty() {
+            rows.push((0, text.chars().count()));
+        }
+        rows
+    }
     /// How wide a typed line is.
     pub fn typed(&self, text: &str, size: f32, weight: u16, rtl: bool) -> f32 {
         self.line(text, size, weight, rtl).map_or(0.0, |l| l.1)

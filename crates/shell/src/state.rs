@@ -850,6 +850,8 @@ pub struct State {
     pub wide: bool,
     /// It shows a whole year.
     pub year: bool,
+    /// The first row in sight of a field with several.
+    pub area_top: std::cell::Cell<usize>,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -1052,6 +1054,7 @@ impl State {
             month: false,
             wide: false,
             year: false,
+            area_top: Default::default(),
             drafts: Default::default(),
             field: None,
             results: vec![],

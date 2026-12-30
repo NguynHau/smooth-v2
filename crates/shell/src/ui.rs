@@ -271,6 +271,14 @@ pub struct Out {
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
 }
+/// How high a row of a field with several is.
+pub fn row_height(size: f32) -> f32 {
+    (size * 1.45).round()
+}
+/// The row in which something stands. Between two it is the start of the second.
+pub fn row_of(rows: &[(usize, usize)], at: usize) -> usize {
+    rows.iter().rposition(|r| r.0 <= at).unwrap_or(0)
+}
 impl Out {
     /// The same on a page of width `w` that is laid out from right to left.
     fn mirror(&mut self, w: f32) {
@@ -557,6 +565,64 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
         self.edit(a, f, placeholder, size);
     }
+    /// A field with several rows; longer text moves up in it.
+    pub fn area(&mut self, r: Rect, f: Field, placeholder: &str, size: f32) {
+        let on = self.st.field == Some(f);
+        self.plate(r, 14.0, if on { self.c.raised } else { self.c.well });
+        if on && self.c.edge.is_some() {
+            self.chosen(r, 14.0, 0.0);
+        }
+        let s = self.spot(r, placeholder, 14.0, Act::Field(f));
+        s.role = Role::Field;
+        s.glow = None;
+        let empty = Default::default();
+        let t = self.st.drafts.get(&f).unwrap_or(&empty);
+        let shown = if on { t.display_text() } else { t.text.clone() };
+        let (sh, rtl, high) = (self.p.shared(), starts_rtl(&shown), row_height(size));
+        let seen = ((r.h - 16.0) / high).floor().max(1.0);
+        let a = rect(r.x + 14.0, r.cy() - seen * high / 2.0, r.w - 28.0, seen * high);
+        let rows = sh.rows(&shown, size, 400, a.w);
+        let caret = if on { t.display_caret() } else { t.caret };
+        let with = row_of(&rows, caret);
+        // It only moves when the caret would be out of sight.
+        let seen = seen as usize;
+        let top = self.st.area_top.get().clamp((with + 1).saturating_sub(seen), with).min(rows.len().saturating_sub(seen));
+        self.st.area_top.set(top);
+        self.out.edits.push((f, rect(a.x, a.y - top as f32 * high, a.w, rows.len() as f32 * high), size));
+        if shown.is_empty() {
+            self.text(placeholder, rect(a.x, a.y, a.w, high), size, 400, self.c.faint);
+        }
+        let mirrored = self.p.mirrored();
+        let preedit = on.then(|| t.preedit_range()).flatten();
+        let marked = (on && preedit.is_none()).then(|| t.selection());
+        self.p.clip(a.inset(-2.0, 0.0));
+        for (i, (from, to)) in rows.iter().copied().enumerate().skip(top).take(seen) {
+            let row: String = shown.chars().skip(from).take(to - from).collect();
+            let line = rect(a.x, a.y + (i - top) as f32 * high, a.w, high);
+            let wide = sh.typed(&row, size, 400, rtl);
+            let pieces = |(x, y): (usize, usize)| {
+                let (x, y) = (x.clamp(from, to) - from, y.clamp(from, to) - from);
+                let all = if x < y { sh.pieces(&row, size, 400, (x, y), rtl) } else { vec![] };
+                all.into_iter().map(|(l, r)| if mirrored { (wide - r, wide - l) } else { (l, r) }).collect::<Vec<_>>()
+            };
+            for (l, r) in marked.map(pieces).unwrap_or_default() {
+                self.p.fill(rect(line.x + l, line.y, r - l, high), 4.0, self.c.accent.alpha(0.35));
+            }
+            if !row.is_empty() {
+                self.p.typed(&row, rect(line.x, line.y, wide, high), size, 400, self.c.text, rtl);
+            }
+            for (l, r) in preedit.map(pieces).unwrap_or_default() {
+                self.p.fill(rect(line.x + l, line.cy() + size * 0.65, (r - l).max(2.0), 1.5), 0.75, self.c.accent.alpha(0.85));
+            }
+            if on && i == with {
+                let left = sh.caret_at(&row, size, 400, caret - from, rtl);
+                // A space at the end of a row stands outside.
+                let x = if mirrored { wide - left } else { left }.clamp(0.0, a.w);
+                self.out.caret = Some(rect(line.x + x, line.cy() - size * 0.7, 1.6, size * 1.4));
+            }
+        }
+        self.p.unclip();
+    }
     /// The text of a field, its selection, inline IME composition and caret.
     pub fn edit(&mut self, mut a: Rect, f: Field, placeholder: &str, size: f32) {
         let empty = Default::default();
@@ -799,6 +865,36 @@ pub mod tests {
         assert_eq!(places(&st), (0.0, 200.0, 50.0));
         st.rtl = true;
         assert_eq!(places(&st), (250.0, 0.0, 100.0), "a song still begins on the left of its place");
+    }
+    #[test]
+    fn long_text_goes_on_in_the_next_row_and_the_caret_stays_in_sight() {
+        let easel = Easel::new();
+        let mut st = state();
+        st.field = Some(Field::Ask);
+        let text = "một hai ba bốn năm ".repeat(20);
+        let r = rect(0.0, 0.0, 300.0, 76.0);
+        let mut at = |text: &str, n: usize| {
+            let mut t = TextBox::new(text);
+            t.place(n, false);
+            st.drafts.insert(Field::Ask, t);
+            let out = easel.draw(&st, screen(1080.0), (300.0, 76.0), |ui| ui.area(r, Field::Ask, "", 14.0));
+            (out.caret.unwrap(), out.edits[0].1, st.area_top.get())
+        };
+        let first = at(&text, 0);
+        assert_eq!(first.2, 0);
+        let (caret, all, top) = at(&text, text.chars().count());
+        assert!(top > 0 && all.y < 0.0, "it has moved up");
+        assert!(caret.y >= r.y && caret.bottom() <= r.bottom());
+        // A step back stays where it is, the start moves it down again.
+        assert_eq!(at(&text, text.chars().count() - 25).2, top);
+        assert_eq!(at(&text, 0).0.y, first.0.y);
+        // Three rows fit, and all of the text is in some row.
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let rows = sh.rows(&text, 14.0, 400, 272.0);
+        assert!(rows.len() > 3 && rows[0].0 == 0 && rows.last().unwrap().1 == text.chars().count());
+        assert!(rows.windows(2).all(|w| w[0].1 == w[1].0));
+        assert_eq!(sh.rows("", 14.0, 400, 272.0), [(0, 0)]);
+        assert_eq!((row_of(&rows, 0), row_of(&rows, rows[1].0)), (0, 1));
     }
     #[test]
     fn the_caret_goes_the_way_the_text_is_read() {

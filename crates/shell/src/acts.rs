@@ -1165,15 +1165,26 @@ impl App {
                 }
             }
             Field::Ask => {
-                // Nothing written only opens it.
-                let link = smooth_core::search::claude_code(&text).or_else(|| if self.copy(&text) { smooth_core::search::claude_code("") } else { None });
-                let Some(link) = link else { return };
-                let whole = link.contains('?') || text.is_empty();
-                clear(self);
-                self.act(Act::Url(link), self.keyboard());
-                if !whole {
-                    self.say(tr("Press Ctrl+V in Claude"), tr("The text was too long for a link, so it has been copied"));
+                let (link, carried) = smooth_core::search::claude_code(&text);
+                // What the link has no room for goes by the clipboard.
+                if carried != text && !self.copy(&text) {
+                    return;
                 }
+                let carried = carried.to_string();
+                clear(self);
+                // Nothing written only opens it.
+                if text.is_empty() || self.run.hands_off {
+                    return self.act(Act::Url(link), self.keyboard());
+                }
+                self.expect();
+                self.close(false);
+                let (tools, to) = (self.st.cfg.tools.clone(), self.link.clone());
+                util::thread("claude", move || {
+                    launch(&tools, &link);
+                    if !smooth_platform::claude::send(&text, &carried) {
+                        to.send(crate::jobs::Msg::Unsent(text));
+                    }
+                });
             }
             Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
         }

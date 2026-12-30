@@ -1785,6 +1785,15 @@ impl App {
                 self.unanswered = None;
                 self.show(&id);
             }
+            Msg::Unsent(text) => {
+                // It is not lost, unless something newer has been written.
+                let draft = self.st.drafts.entry(Field::Ask).or_default();
+                if draft.text.is_empty() && !draft.composing() {
+                    *draft = TextBox::new(&text);
+                    self.dirty |= topic::EDIT;
+                }
+                self.say(tr("Not sent yet"), tr("Look in Claude and press Enter there"));
+            }
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {

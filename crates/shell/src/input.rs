@@ -287,7 +287,7 @@ impl App {
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                self.place_caret(n, slot, f, (x, y), true);
             }
             Grab::Scroll(slot, d) => {
                 let (slot, d) = (*slot, *d);
@@ -806,7 +806,7 @@ impl App {
             (Act::Stretch, Button::Left) => Grab::Stretch(y, crate::views::home::aloft_height(&self.st), false),
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
+                self.place_caret(n, slot, *f, (x, y), win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
             _ => {
@@ -1374,20 +1374,37 @@ impl App {
         }
         self.dirty |= topic::EDIT;
     }
-    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
+    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, (x, y): (f32, f32), select: bool) {
         if self.composing() {
             self.cancel_ime();
         }
-        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
+        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, s.rect.y), q))) else { return };
         let sh = self.gfx.shared.clone();
         let masked = self.st.masked(f);
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
         let shown = if masked { "•".repeat(t.len()) } else { t.text.clone() };
         let rtl = starts_rtl(&shown);
+        // One row, or that of several which the pointer is at.
+        let (mut from, mut shown) = (0, shown);
+        if f == Field::Ask {
+            let rows = sh.rows(&shown, size, 400, r.w);
+            let i = ((y - r.y) / crate::ui::row_height(size)).max(0.0) as usize;
+            let (a, b) = rows[i.min(rows.len() - 1)];
+            // Behind the last letter of a row would be the start of the next one.
+            let end = if i + 1 < rows.len() { b.saturating_sub(1).max(a) } else { b };
+            (from, shown) = (a, shown.chars().skip(a).take(end - a).collect());
+        }
         // The text ends at the right edge in a mirrored layout, whichever way it is read itself.
         let left = if self.st.rtl { r.right() - sh.typed(&shown, size, 400, rtl) } else { r.x };
-        t.place(sh.char_at(&shown, size, 400, x - left, rtl), select);
+        t.place(from + sh.char_at(&shown, size, 400, x - left, rtl), select);
         self.dirty |= topic::EDIT;
+    }
+    /// The caret goes a row up or down in a field with several.
+    fn next_row(&mut self, f: Field, up: bool, select: bool) {
+        let Some((n, slot)) = self.front() else { return };
+        let Some((at, size)) = self.screens[n].surface(slot).and_then(|s| Some((s.page.caret()?.offset(s.rect.x, s.rect.y), s.page.edit(f)?.1))) else { return };
+        let high = crate::ui::row_height(size);
+        self.place_caret(n, slot, f, (at.x, at.cy() + if up { -high } else { high }), select);
     }
     /// Whether what is in a field is read from right to left. An empty one waits for the language of the interface.
     fn reads_left(&self, f: Field) -> bool {
@@ -1590,6 +1607,9 @@ impl App {
             _ => {}
         }
         if let (Some(f), None) = (self.st.field, self.focus) {
+            if f == Field::Ask && matches!(k, VK_UP | VK_DOWN) {
+                return self.next_row(f, k == VK_UP, shift);
+            }
             if self.edit_key(f, k, ctrl, shift) {
                 self.edited(f);
             }
