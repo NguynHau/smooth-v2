@@ -78,4 +78,4 @@ add `%LOCALAPPDATA%\Smooth\crash.txt`.
 
 ## Licence
 
-Contributions to `motion`, `shapes` and `compose` are under MIT or Apache-2.0, at the choice of whoever uses them; everything else is under GPL-3.0.
+Contributions to `motion`, `shapes` and `compose` are under MIT or Apache-2.0, at the choice of whoever uses them, except `shapes/src/liquid.rs`; everything else is under GPL-3.0.

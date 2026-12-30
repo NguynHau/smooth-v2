@@ -5,7 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
-license = "MIT OR Apache-2.0"
+# All but src/liquid.rs, which is under GPL-3.0-only.
+license = "(MIT OR Apache-2.0) AND GPL-3.0-only"
 
 [dependencies]
 serde.workspace = true

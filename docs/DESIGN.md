@@ -69,7 +69,16 @@ bright behind dark glass, and what is dark behind light glass, so that text stay
 around such an island, or it would be seen through it. How bright the edge is depends on
 which way it faces (`glint`): there is a strong light on the upper left and a weak one on the lower right. The strength of the tint in
 the settings does not change such an island. Nothing of it runs while nothing moves. The look is modelled on the
-player bar of MotlySCL (GPL-3.0); its bending of what is behind needs the pixels there, which the compositor does not give away.
+player bar of MotlySCL (GPL-3.0), and so is `shapes/src/liquid.rs`.
+
+What is behind the edge of such an island is bent (`compose::bend`, live glass on Windows 11 only). The compositor does not give away the
+pixels there, but the window manager has live pictures of windows (`DwmpCreateSharedMultiWindowVisual`, without documentation). A window
+right under the overlay shows them in rings (`liquid::ring`), each drawn more together than the one inside it, and the glass lies on top.
+It has a thread of its own, since those calls wait. The overlay tells it in `tick` where the islands are going (`Glass::follow`), and it
+goes the same way by itself. Which windows a picture shows, where and in which order has to be told again when that changes; Windows says
+so (`CHANGES`). While anything on the screen moves the pictures are drawn again: about 4 % of a small built-in graphics unit for seven islands.
+If the calls fail, or `bend.try` in the data folder says that the program once ended during the first of them, nothing is bent. Delete
+that file to try again. With a screen to the left of the main one or above it there is no bend either: that has not been tested.
 
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).

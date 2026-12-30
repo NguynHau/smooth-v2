@@ -6,13 +6,15 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
+use smooth_compose::bend::{Aim, Bender};
 use smooth_compose::painter::Shared;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
-use smooth_core::color::{Color, Liquid};
+use smooth_core::color::Color;
 use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop};
 use smooth_core::layout::Seat;
+use smooth_core::liquid::Liquid;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Animated, Motion};
 use smooth_platform::taskbar::{strip_rect, Strip};
@@ -254,6 +256,11 @@ pub struct Overlay {
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
+    /// Bends what is behind the edge of the islands, if they are clear glass. It waits while they come over the edge.
+    bend: Option<Bender>,
+    bend_at: Option<Instant>,
+    bend_in: (i32, i32, i32, i32),
+    bend_fade: Duration,
     wall: Option<Layer>,
     lens: Lens,
     thumbs: Thumbs,
@@ -356,6 +363,10 @@ impl Overlay {
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), edge.inward(-1.0), None)?,
+            bend: None,
+            bend_at: None,
+            bend_in: (0, 0, 0, 0),
+            bend_fade: Duration::ZERO,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -464,6 +475,12 @@ impl Overlay {
         };
         let liquid = (st.cfg.look.liquid && !solid).then(|| Liquid::new(&st.pal));
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0), liquid)?;
+        let bends = st.cfg.look.liquid && matches!(self.style.backdrop, Backdrop::Live) && smooth_platform::util::win11() && smooth_platform::util::one_origin();
+        if !bends {
+            self.bend = None;
+        } else if self.bend.is_none() {
+            self.bend = Bender::new(self.show, self.input, smooth_platform::util::data_dir().join("bend.try"));
+        }
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -755,10 +772,16 @@ impl Overlay {
         self.unite(st, motion, held.map(|h| h.0))?;
         // An island without the effect is still an island.
         note(self.pour(motion.popover()));
+        self.bend_fade = motion.popover();
+        // As deep as an island can be, and what it may be lifted by.
+        let deep = ((st.cfg.bar.distance + views::bar::PILL_H + 40.0) * self.scale).ceil() as i32;
+        let r = strip_rect(&self.m, self.edge, deep);
+        self.bend_in = (r.left, r.top, r.right, r.bottom);
         self.trace(st, motion)?;
         self.feel(st)?;
         if first {
-            self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
+            let time = self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
+            self.bend_at = Some(Instant::now() + time);
         }
         note(self.music(st, motion, dirty, pill_was));
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -1064,6 +1087,9 @@ impl Overlay {
     /// Drop the thumbnail composition device after a display or graphics reset and refresh any open preview.
     pub fn recover_thumbs(&mut self) {
         self.thumbs.recover();
+        if let Some(b) = &self.bend {
+            b.again();
+        }
         self.thumbs_for.clear();
         let list = self.wanted_pictures();
         if list.is_empty() {
@@ -1379,6 +1405,7 @@ impl Overlay {
             self.alone = alone;
         }
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
+        self.bend_at = Some(Instant::now() + time);
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
@@ -1661,7 +1688,17 @@ impl Overlay {
             soon(self.hide_at);
         }
         soon(self.fit(now));
+        soon(self.bend(now));
         next
+    }
+    /// Bend what is behind the islands that are clear glass now. Returns when to look again.
+    fn bend(&mut self, now: Instant) -> Option<Instant> {
+        self.bend_at = self.bend_at.filter(|t| now < *t);
+        let still = self.bend_at.is_none() && !self.out;
+        let glass = self.bar.iter().filter(|(i, _)| still && self.side.shows(*i)).filter_map(|(i, s)| Some((*i as usize, s.glass.follow()?))).collect();
+        let b = self.bend.as_mut()?;
+        b.aim(Aim { area: self.bend_in, origin: (self.m.x, self.m.y), scale: self.scale, glass, fade: if still { self.bend_fade } else { Duration::ZERO } });
+        self.bend_at
     }
     pub fn raise(&self) {
         if !self.out {
@@ -1676,6 +1713,9 @@ impl Overlay {
             win::below(h, self.guest);
         } else {
             win::raise(h);
+        }
+        if let Some(b) = self.bend.as_ref().filter(|_| h == self.show) {
+            b.under();
         }
     }
     /// Stay below this window, or go on top again (0).

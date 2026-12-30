@@ -127,6 +127,11 @@ pub fn utf16(b: &[u8]) -> String {
 pub fn win11() -> bool {
     build() >= 22000
 }
+/// Whether the desktop begins where the main screen does. Not if there is another screen to the left of it or above.
+pub fn one_origin() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+    unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN)) == (0, 0) }
+}
 /// Which Windows this is.
 pub fn build() -> u32 {
     static BUILD: OnceLock<u32> = OnceLock::new();

@@ -66,7 +66,7 @@ impl Spring {
 
 /// A value on a spring. Mirrors what the compositor runs, so a new target can start
 /// from the exact position and velocity on screen.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Animated {
     pub spring: Spring,
     from: f32,

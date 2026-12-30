@@ -5,7 +5,8 @@
 use crate::effect::Effect;
 use crate::gfx::Gfx;
 use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{glint, Color, Liquid, Palette};
+use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::liquid::{glint, Liquid};
 use smooth_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -154,6 +155,33 @@ pub struct Shape {
     pub radius: f32,
 }
 
+/// Where a piece of glass goes, all at the same time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Course {
+    /// The resting point and the size.
+    place: [Animated; 4],
+    anchor: (f32, f32),
+    /// Lifted by so much, and how large.
+    moved: [Animated; 3],
+    pub radius: f32,
+}
+impl Course {
+    /// Its place every `step` seconds from `now` on; the last one is where it stays.
+    pub fn stops(&self, now: Instant, step: f32) -> Vec<Rect> {
+        let all = self.place.iter().chain(&self.moved).enumerate();
+        // A tenth of a pixel, and for the scale as little on something large.
+        let ways: Vec<Vec<f32>> = all.map(|(i, a)| a.stops(now, step, if i == 6 { 0.0002 } else { 0.1 })).collect();
+        let n = ways.iter().map(Vec::len).max().unwrap_or(1);
+        let at = |i: usize, k: usize| ways[k][i.min(ways[k].len() - 1)];
+        (0..n)
+            .map(|i| {
+                let [px, py, w, h, dx, dy, s] = [0, 1, 2, 3, 4, 5, 6].map(|k| at(i, k));
+                rect(px - w * self.anchor.0 + dx + w * (1.0 - s) / 2.0, py - h * self.anchor.1 + dy + h * (1.0 - s) / 2.0, w * s, h * s)
+            })
+            .collect()
+    }
+}
+
 pub struct Glass {
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
@@ -174,6 +202,8 @@ pub struct Glass {
     pressed: Cell<bool>,
     bare: Cell<bool>,
     lifted: Cell<(f32, f32)>,
+    /// The same on its way, and how large it is while it is pressed: what `follow` tells about.
+    moved: Cell<[Animated; 3]>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
@@ -294,6 +324,7 @@ impl Glass {
             pressed: Cell::new(false),
             bare: Cell::new(false),
             lifted: Cell::new((0.0, 0.0)),
+            moved: Cell::new([Animated::new(0.0), Animated::new(0.0), Animated::new(1.0)]),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
             wet: RefCell::new(None),
@@ -586,6 +617,17 @@ impl Glass {
     pub fn flat(&self) -> Result<()> {
         self.shadow.SetIsVisible(false)
     }
+    fn move_on(&self, i: usize, to: f32, on: Option<Spring>) {
+        let mut all = self.moved.get();
+        all[i].go(Instant::now(), to, on);
+        self.moved.set(all);
+    }
+    /// Its way, for what lies in another window and goes along, if it is clear glass that can be seen.
+    pub fn follow(&self) -> Option<Course> {
+        let seen = self.wet_on.get() && !self.bare.get() && self.visible.get();
+        let v = self.values.borrow();
+        seen.then(|| Course { place: [v[0], v[1], v[2], v[3]], anchor: self.anchor.get(), moved: self.moved.get(), radius: v[4].target() })
+    }
     /// Give way a little under the finger.
     pub fn press(&self, down: bool, on: Option<Spring>) -> Result<()> {
         if self.pressed.replace(down) == down {
@@ -593,15 +635,19 @@ impl Glass {
         }
         let r = self.target().rect;
         self.root.SetCenterPoint(Vector3 { X: r.cx(), Y: r.cy(), Z: 0.0 })?;
-        scale(&self.root, None, if down { 0.955 } else { 1.0 }, on, Duration::ZERO)
+        let to = if down { 0.955 } else { 1.0 };
+        self.move_on(2, to, on);
+        scale(&self.root, None, to, on, Duration::ZERO)
     }
     /// Rise towards the pointer by so many pixels; none to lie down again.
     pub fn lift(&self, by: (f32, f32), on: Option<Spring>) -> Result<()> {
         let was = self.lifted.replace(by);
         if was.0 != by.0 {
+            self.move_on(0, by.0, on);
             go(&self.root, h!("Offset.X"), None, by.0, on, Duration::ZERO)?;
         }
         if was.1 != by.1 {
+            self.move_on(1, by.1, on);
             go(&self.root, h!("Offset.Y"), None, by.1, on, Duration::ZERO)?;
         }
         Ok(())
@@ -803,5 +849,18 @@ mod tests {
         let halo = shadow_pixels(n, reach, r, 0.4, Some((0.0, 6.0)));
         assert_eq!(at(&halo, n, n / 2, n / 2), 0);
         assert!(at(&halo, n, n / 2, n - 32) > 20);
+    }
+    #[test]
+    fn a_course_ends_where_the_glass_will_be() {
+        let now = Instant::now();
+        let still = |v| Animated::new(v);
+        let mut x = still(100.0);
+        x.go(now, 300.0, Some(Spring::new(15.0, 1.0)));
+        let c = Course { place: [x, still(50.0), still(80.0), still(40.0)], anchor: (0.5, 1.0), moved: [still(0.0), still(-3.0), still(1.0)], radius: 20.0 };
+        let all = c.stops(now, 1.0 / 60.0);
+        assert_eq!((all[0].x.round(), *all.last().unwrap()), (60.0, rect(260.0, 7.0, 80.0, 40.0)));
+        assert!(all.len() > 5 && all.windows(2).all(|p| p[0].x <= p[1].x + 0.2));
+        let rests = Course { place: [still(100.0), still(50.0), still(80.0), still(40.0)], ..c };
+        assert_eq!(rests.stops(now, 1.0 / 60.0).len(), 1, "nothing moves");
     }
 }

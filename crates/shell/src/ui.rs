@@ -831,7 +831,7 @@ pub mod tests {
     #[test]
     fn glass_turns_liquid_and_back() {
         use smooth_compose::{Backdrop, Glass, GlassStyle};
-        use smooth_core::color::Liquid;
+        use smooth_core::liquid::Liquid;
         use windows::core::Interface;
         let easel = Easel::new();
         let (st, none) = (state(), std::time::Duration::ZERO);
