@@ -1,5 +1,5 @@
 //! Reads the lists that programs hand to the taskbar for the menu of their button.
-use crate::util::{reg_u32, take};
+use crate::util::{reg_keys, reg_text, reg_u32, take};
 use smooth_core::jumps::{file_name, Group, Jump};
 use std::path::Path;
 use windows::core::*;
@@ -22,11 +22,30 @@ pub fn read(id: &str) -> Vec<Group> {
         _ => vec![],
     }
 }
+/// "Show recently opened items" in the settings of Windows.
+fn hidden() -> bool {
+    reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") == Some(0)
+}
+/// The files that Word, Excel or PowerPoint opened in the last days, the last one first. Takes a while.
+pub fn office(app: &str, days: i64) -> Vec<String> {
+    if hidden() {
+        return vec![];
+    }
+    let base = format!(r"Software\Microsoft\Office\16.0\{app}");
+    // A list for each account that is signed in to Office, and one without any.
+    let accounts = reg_keys(HKEY_CURRENT_USER, &format!(r"{base}\User MRU")).into_iter().map(|k| format!(r"{base}\User MRU\{k}\File MRU"));
+    let lists = accounts.chain([format!(r"{base}\File MRU")]);
+    let lines: Vec<_> = lists.flat_map(|k| (1..).map_while(move |n| reg_text(HKEY_CURRENT_USER, &k, &format!("Item {n}")))).collect();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let fixed = crate::stats::fixed();
+    // Only on the disks of this computer is it looked for. Elsewhere that could wake something up.
+    let gone = |f: &String| matches!(f.as_bytes(), [d, b':', b'\\', ..] if fixed.contains(&(d.to_ascii_uppercase() as char))) && !Path::new(f).is_file();
+    smooth_core::jumps::since(&lines, now - days * 86_400).into_iter().filter(|f| !gone(f)).collect()
+}
 /// The files Windows itself remembers for that program, the last one first. Takes a while.
 pub fn recent(id: &str) -> Vec<String> {
     const MOST: u32 = 20;
-    // "Show recently opened items" in the settings of Windows.
-    if reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs") == Some(0) {
+    if hidden() {
         return vec![];
     }
     let list = || -> Result<Vec<String>> {

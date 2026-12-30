@@ -999,3 +999,5 @@ Tomorrow = Tomorrow
 Click a day, write and press Enter = Click a day, write and press Enter
 Genie effect = Genie effect
 Windows pour out of their icon and back into it, unless they fill the screen = Windows pour out of their icon and back into it, unless they fill the screen
+Opened in the last 14 days = Otvorené za posledných 14 dní
+No files = Žiadne súbory

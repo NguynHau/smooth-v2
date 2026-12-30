@@ -107,6 +107,8 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     /// The last files of the app whose menu was opened.
     Documents(u64, Vec<String>),
+    /// The same from Office, for the menu in Start.
+    Office(u64, Vec<String>),
     Files(String, Vec<os::files::Hit>),
     Weather(u64, Option<Weather>),
     Towns(u64, Vec<Town>),
@@ -413,6 +415,10 @@ pub fn recent(link: &Link) {
 pub fn documents(link: &Link, id: String) {
     let (link, turn) = (link.clone(), DOCUMENTS.next());
     thread("documents", move || link.send(Msg::Documents(turn, os::jumps::recent(&id))));
+}
+pub fn office(link: &Link, app: &'static str) {
+    let (link, turn) = (link.clone(), DOCUMENTS.next());
+    thread("documents", move || link.send(Msg::Office(turn, os::jumps::office(app, 14))));
 }
 /// Without this one, and with the next in its place.
 pub fn forget_recent(link: &Link, path: String) {

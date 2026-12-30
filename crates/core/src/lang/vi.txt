@@ -998,3 +998,5 @@ Tomorrow = Ngày mai
 Click a day, write and press Enter = Bấm vào ngày, gõ rồi nhấn Enter
 Genie effect = Hiệu ứng thần đèn
 Windows pour out of their icon and back into it, unless they fill the screen = Cửa sổ tuôn ra từ biểu tượng và thu về đó, trừ khi đang toàn màn hình
+Opened in the last 14 days = Đã mở trong 14 ngày qua
+No files = Không có file nào

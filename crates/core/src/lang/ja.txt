@@ -996,3 +996,5 @@ Tomorrow = 明日
 Click a day, write and press Enter = 日をクリックし、入力して Enter
 Genie effect = ジニーエフェクト
 Windows pour out of their icon and back into it, unless they fill the screen = ウィンドウがアイコンから流れ出て戻ります（全画面のときを除く）
+Opened in the last 14 days = 過去14日間に開いたファイル
+No files = ファイルはありません

@@ -132,6 +132,12 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
             }
+            if let Some(files) = &st.office {
+                v.extend([None, i(QUESTION, tr("Opened in the last 14 days"), Act::None)]);
+                if files.is_empty() {
+                    v.push(i(NOTE, tr("No files"), Act::None));
+                }
+            }
             v
         }
         Menu::Letters => vec![],
@@ -398,6 +404,16 @@ const SEEN: f32 = 10.5 * ROW;
 fn scrolls(m: &Menu) -> bool {
     *m == Menu::Fonts
 }
+/// What an app of Office opened lately, below what can be done with it. All of it is there to scroll to.
+fn opened(st: &State, m: &Menu) -> Option<Vec<Option<Item>>> {
+    let Menu::StartApp(id) = m else { return None };
+    let line = |j: &jumps::Jump| Some(Item { glyph: g::CLOCK, label: j.label.clone(), act: Act::Document(id.clone(), j.args.clone()), bad: false });
+    st.office.as_ref().map(|v| v.iter().map(line).collect())
+}
+/// How much of them is seen at once.
+fn opened_height(ctx: Ctx, files: &[Option<Item>], above: f32) -> f32 {
+    height(files, ROW).min(6.5 * ROW).min((ctx.h - 90.0 - above).max(2.5 * ROW))
+}
 /// The languages are read down one column after the other, so that all of them are seen at once.
 fn columns(m: &Menu) -> usize {
     match m {
@@ -428,15 +444,17 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
         return (n.min(LETTERS) as f32 * LETTER + 14.0, n.div_ceil(LETTERS) as f32 * LETTER + 14.0);
     }
     let v = items(st, ctx, m);
-    let w = v.iter().flatten().map(|i| match i.glyph {
+    let files = opened(st, m).unwrap_or_default();
+    let w = v.iter().chain(&files).flatten().map(|i| match i.glyph {
         QUESTION => sh.measure(&i.label, 13.0, 600, None).0 - 28.0,
         NOTE => sh.measure(&i.label, 12.0, 400, None).0 - 28.0,
         _ => sh.measure(&i.label, 13.0, 400, None).0,
     });
     let cols = columns(m);
-    let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
+    let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) || !files.is_empty() { 400.0 } else { 320.0 });
     let first = &v[..v.len().div_ceil(cols)];
     let h = if scrolls(m) { height(&v, ROW).min(SEEN) } else { height(first, row_height(ctx, first)) };
+    let h = h + if files.is_empty() { 0.0 } else { opened_height(ctx, &files, h) };
     ((w.ceil() + 54.0) * cols as f32 + 14.0, h + 14.0)
 }
 
@@ -452,6 +470,12 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
     }
     let (n, w) = (items.len().div_ceil(columns(m)), a.w / columns(m) as f32);
     let row = row_height(ui.ctx, &items[..n]);
+    if let Some(files) = opened(ui.st, m).filter(|f| !f.is_empty()) {
+        let above = height(&items, row);
+        rows(ui, a.cut_top(above), items, row);
+        ui.out.body = Some((a, height(&files, ROW)));
+        return;
+    }
     while !items.is_empty() {
         let rest = items.split_off(n.min(items.len()));
         rows(ui, a.cut_left(w), std::mem::replace(&mut items, rest), row);
@@ -459,7 +483,8 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
 }
 /// The rows of a menu that scrolls.
 pub fn body(ui: &mut Ui, m: &Menu) {
-    rows(ui, ui.p.area(), items(ui.st, ui.ctx, m), ROW);
+    let items = opened(ui.st, m).unwrap_or_else(|| items(ui.st, ui.ctx, m));
+    rows(ui, ui.p.area(), items, ROW);
 }
 fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
     let c = ui.c;
@@ -492,6 +517,29 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn all_that_office_opened_can_be_reached() {
+        use crate::ui::tests::{screen, state, Easel};
+        let (easel, mut st, m) = (Easel::new(), state(), Menu::StartApp("Notes".into()));
+        let files = |n: usize| Some(jumps::documents((0..n).map(|i| format!(r"C:\{i}.docx")).collect()));
+        for tall in [1080.0, 600.0] {
+            let ctx = screen(tall);
+            st.office = None;
+            let without = size(&st, &easel.gfx.shared, ctx, &m).1;
+            for n in [0, 1, 6, 60] {
+                st.office = files(n);
+                let s = size(&st, &easel.gfx.shared, ctx, &m);
+                assert!(s.1 > without && s.1 <= tall);
+                let out = easel.draw(&st, ctx, s, |ui| draw(ui, &m));
+                assert_eq!(out.body.is_some(), n > 0);
+                if let Some((area, whole)) = out.body {
+                    assert!(out.spots.iter().all(|s| s.r.bottom() <= area.y));
+                    let list = easel.draw(&st, ctx, (area.w, whole), |ui| body(ui, &m)).spots;
+                    assert_eq!(list.iter().filter(|s| matches!(s.act, Act::Document(..))).count(), n);
+                }
+            }
+        }
+    }
     #[test]
     fn the_typeface_in_use_comes_first_and_only_once() {
         let mut st = crate::ui::tests::state();

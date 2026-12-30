@@ -1874,6 +1874,12 @@ impl App {
                     self.dirty |= topic::VIEW;
                 }
             }
+            Msg::Office(turn, files) => {
+                if jobs::DOCUMENTS.counts(turn) && self.shown.menu.is_some() {
+                    st.office = Some(smooth_core::jumps::documents(files));
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
@@ -3018,6 +3024,12 @@ impl App {
         self.clear_tray_menu();
         // What was asked for another menu does not belong into this one.
         jobs::DOCUMENTS.next();
+        self.st.office = None;
+        if let What::Menu(Menu::StartApp(id)) = &what {
+            if let Some(app) = smooth_core::jumps::office(id).filter(|_| self.st.cfg.bar.jumps) {
+                jobs::office(&self.link, app);
+            }
+        }
         if let What::Menu(Menu::App(id) | Menu::One(id, _)) = &what {
             self.st.jumps = if self.st.cfg.bar.jumps { smooth_platform::jumps::read(id) } else { vec![] };
             if self.st.cfg.bar.jumps && !has_recent(&self.st.jumps) && self.st.app(id).is_some() && smooth_platform::apps::opens_files(id) {

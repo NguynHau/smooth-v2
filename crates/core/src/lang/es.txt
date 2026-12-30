@@ -1000,3 +1000,5 @@ Tomorrow = Mañana
 Click a day, write and press Enter = Haz clic en un día, escribe y pulsa Intro
 Genie effect = Efecto genio
 Windows pour out of their icon and back into it, unless they fill the screen = Las ventanas salen de su icono y vuelven a él, salvo si llenan la pantalla
+Opened in the last 14 days = Abiertos en los últimos 14 días
+No files = Ningún archivo

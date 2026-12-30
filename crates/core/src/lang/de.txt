@@ -993,3 +993,5 @@ Tomorrow = Morgen
 Click a day, write and press Enter = Tag anklicken, schreiben, Enter drücken
 Genie effect = Flaschengeist-Effekt
 Windows pour out of their icon and back into it, unless they fill the screen = Fenster strömen aus ihrem Symbol und zurück, außer sie füllen den Bildschirm
+Opened in the last 14 days = In den letzten 14 Tagen geöffnet
+No files = Keine Dateien

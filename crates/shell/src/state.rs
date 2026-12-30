@@ -11,7 +11,7 @@ use smooth_core::feeds::{Town, Weather};
 use smooth_core::habits::Habits;
 use smooth_core::i18n::{self, tr};
 use smooth_core::ics::Event;
-use smooth_core::jumps::Group;
+use smooth_core::jumps::{Group, Jump};
 use smooth_core::lyrics::{self, Line};
 use smooth_core::release::{Release, Version};
 use smooth_core::start::{Folder, StartPins, Tile};
@@ -687,6 +687,8 @@ pub struct State {
     pub tasks: Vec<Task>,
     /// What the app whose menu is open offers in it.
     pub jumps: Vec<Group>,
+    /// The files it opened lately, if it is one of Office and they are known.
+    pub office: Option<Vec<Jump>>,
     /// It runs without a window, but with an icon in the notification area.
     pub in_tray: bool,
     pub order: Vec<String>,
@@ -920,6 +922,7 @@ impl State {
             agents: None,
             tasks: vec![],
             jumps: vec![],
+            office: None,
             in_tray: false,
             order: vec![],
             taskbar_pins: vec![],

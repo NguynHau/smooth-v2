@@ -995,3 +995,5 @@ Tomorrow = 내일
 Click a day, write and press Enter = 날짜를 클릭하고 입력한 뒤 Enter
 Genie effect = 지니 효과
 Windows pour out of their icon and back into it, unless they fill the screen = 창이 아이콘에서 흘러나오고 되돌아갑니다. 화면을 채운 창은 제외됩니다
+Opened in the last 14 days = 최근 14일 동안 연 파일
+No files = 파일 없음

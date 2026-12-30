@@ -997,3 +997,5 @@ Tomorrow = Amanhã
 Click a day, write and press Enter = Clique em um dia, escreva e tecle Enter
 Genie effect = Efeito gênio
 Windows pour out of their icon and back into it, unless they fill the screen = As janelas saem do seu ícone e voltam para ele, exceto se ocuparem a tela toda
+Opened in the last 14 days = Abertos nos últimos 14 dias
+No files = Nenhum arquivo

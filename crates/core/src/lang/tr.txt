@@ -997,3 +997,5 @@ Tomorrow = Yarın
 Click a day, write and press Enter = Bir güne tıklayın, yazın ve Enter'a basın
 Genie effect = Cin efekti
 Windows pour out of their icon and back into it, unless they fill the screen = Pencereler simgelerinden akar ve geri döner; ekranı kaplayanlar hariç
+Opened in the last 14 days = Son 14 günde açılanlar
+No files = Dosya yok

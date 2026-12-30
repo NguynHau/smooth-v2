@@ -994,3 +994,5 @@ Tomorrow = Завтра
 Click a day, write and press Enter = Нажмите на день, напишите и нажмите Enter
 Genie effect = Эффект джинна
 Windows pour out of their icon and back into it, unless they fill the screen = Окна вытекают из своего значка и возвращаются в него, если не занимают весь экран
+Opened in the last 14 days = Открыты за последние 14 дней
+No files = Нет файлов
