@@ -66,8 +66,9 @@ With `look.liquid` the islands (`What::Island`, not the panels they grow into) g
 `Glass::liquid` makes it when it is first wanted, and `Liquid` in `shapes` has its numbers. Live, only a little of the blur is left (`frost`),
 and the rest is seen through the window as sharp as it is. The blur also tells how bright it is there: a veil made of it covers what is
 bright behind dark glass, and what is dark behind light glass, so that text stays readable with hardly any tint. The shadow lies only
-around such an island, or it would be seen through it. The edge is one bright
-line and four fainter ones inside it, lit from the upper left. Nothing of it runs while nothing moves. The look is modelled on the
+around such an island, or it would be seen through it. How bright the edge is depends on
+which way it faces (`glint`): there is a strong light on the upper left and a weak one on the lower right. The strength of the tint in
+the settings does not change such an island. Nothing of it runs while nothing moves. The look is modelled on the
 player bar of MotlySCL (GPL-3.0); its bending of what is behind needs the pixels there, which the compositor does not give away.
 
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second

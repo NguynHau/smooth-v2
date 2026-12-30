@@ -462,7 +462,7 @@ impl Overlay {
             }
             None => Backdrop::Live,
         };
-        let liquid = (st.cfg.look.liquid && !solid).then(|| Liquid::new(&st.pal, st.cfg.look.tint));
+        let liquid = (st.cfg.look.liquid && !solid).then(|| Liquid::new(&st.pal));
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0), liquid)?;
         self.feel(st)?;
         let mut done = Ok(());

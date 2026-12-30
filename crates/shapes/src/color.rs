@@ -272,36 +272,52 @@ pub struct Liquid {
     pub saturation: f32,
     /// Top and bottom.
     pub tint: (Color, Color),
-    /// Light from above and shade below, on top of the tint: where, and what.
-    pub sheen: [(f32, Color); 3],
-    /// The edge, from the upper left corner to the lower right one.
-    pub rim: [(f32, Color); 5],
+    /// The lower part is a little darker, as on anything round: top and bottom.
+    pub shade: (Color, Color),
+    /// How bright the edge is, see `glint`.
+    pub shine: f32,
 }
 
 impl Liquid {
-    /// How bright the edge still is further inside, line by line.
-    pub const FALL: [f32; 4] = [0.27, 0.18, 0.12, 0.07];
-
-    /// `strength`: as for `Palette::new`, though the same number leaves this glass clearer.
-    pub fn new(p: &Palette, strength: f32) -> Self {
-        let s = ((strength - 0.3) / 0.65).clamp(0.0, 1.0);
-        let white = |a| Color::WHITE.alpha(a);
-        let scrim = if p.dark { (p.tint.1.alpha(1.0), 1.0, -0.3) } else { (Color::WHITE, -0.8, 0.5) };
-        let (curve, body, sheen, rim) = if p.dark {
-            ((0.45, 0.6, 0.0), 0.13 + 0.45 * s * s, (0.05, 0.05), [0.8, 0.5, 0.2, 0.34, 0.54])
-        } else {
-            ((0.45, 0.8, 0.55), 0.28 + 0.4 * s * s, (0.25, 0.03), [1.0, 0.8, 0.45, 0.6, 0.85])
-        };
+    /// The strength of the tint in the settings is for panels, which have more to read on them. This is always as clear.
+    pub fn new(p: &Palette) -> Self {
+        let (frost, body) = if p.dark { (0.26, 0.13) } else { (0.32, 0.28) };
         Self {
-            frost: 0.2 + 0.6 * s * s,
-            scrim,
-            curve,
+            frost,
+            scrim: if p.dark { (p.tint.1.alpha(1.0), 1.0, -0.3) } else { (Color::WHITE, -0.8, 0.5) },
+            curve: if p.dark { (0.45, 0.6, 0.0) } else { (0.45, 0.8, 0.55) },
             saturation: if p.dark { 1.5 } else { 1.34 },
-            tint: (p.tint.0.alpha(body), p.tint.1.alpha(body + 0.04)),
-            sheen: [(0.0, white(sheen.0)), (0.45, white(0.0)), (1.0, Color::BLACK.alpha(sheen.1))],
-            rim: [0, 1, 2, 3, 4].map(|i| (i as f32 / 4.0, white(rim[i]))),
+            tint: (p.tint.0.alpha(body), p.tint.1.alpha(body)),
+            shade: (Color::BLACK.alpha(0.0), Color::BLACK.alpha(if p.dark { 0.06 } else { 0.03 })),
+            shine: 1.2,
         }
     }
+}
+
+/// How bright the edge of round glass is `inside` units within it, where it faces `(x, y)`, down being positive. `deep`: how far
+/// in the glass is curved; `up`: 1 at its top and 0 at its bottom. There is a strong light on the upper left and a weak one on
+/// the lower right.
+pub fn glint(inside: f32, (x, y): (f32, f32), deep: f32, up: f32) -> f32 {
+    let smooth = |from: f32, to: f32, v: f32| {
+        let t = ((v - from) / (to - from)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let unit = |v: [f32; 3]| {
+        let l = v.iter().map(|c| c * c).sum::<f32>().sqrt();
+        v.map(|c| c / l)
+    };
+    let dot = |a: [f32; 3], b: [f32; 3]| (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).max(0.0);
+    let (inside, up_y) = (inside.max(0.0), -y);
+    let t = (1.0 - inside / deep).clamp(0.0, 1.0);
+    let slope = t / (1.0 - t * t).max(0.0).sqrt().max(0.22);
+    let n = unit([x * slope * 0.5, up_y * slope * 0.5, 1.0]);
+    let key = dot(n, unit([-0.68, 0.72, 0.50])).powi(18) * 0.68;
+    let fill = dot(n, unit([0.74, -0.58, 0.42])).powi(14) * 0.28;
+    let grazing = (1.0 - n[2]).clamp(0.0, 1.0).powf(2.2);
+    let flat = [x, up_y, 0.0];
+    let line = dot(flat, unit([-0.65, 0.76, 0.0])).powf(2.2) * 0.52 + dot(flat, unit([0.70, -0.71, 0.0])).powf(2.6) * 0.28;
+    let bevel = (1.0 - smooth(0.0, deep * 0.55, inside)) * smooth(0.35, 1.0, up) * 0.14;
+    (1.0 - smooth(0.0, 1.8, inside)) * (0.17 + line) + (-inside / 3.8).exp() * (0.06 + (key + fill) * 0.85 + grazing * 0.24) + bevel
 }
 
 #[cfg(test)]
@@ -339,34 +355,42 @@ mod tests {
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
     }
-    /// Whatever grey is behind the clear glass, from black to white, at every strength of the tint.
+    /// Whatever grey is behind the clear glass, from black to white.
     #[test]
     fn text_on_liquid_glass_is_readable() {
-        for (dark, strength) in [true, false].into_iter().flat_map(|d| [0.3, 0.58, 0.95].map(|s| (d, s))) {
-            let p = Palette::new(dark, rgb(0xfb923c), strength);
-            let l = Liquid::new(&p, strength);
+        for dark in [true, false] {
+            let p = Palette::new(dark, rgb(0xfb923c), 0.6);
+            let l = Liquid::new(&p);
             for v in (0..=20).map(|i| i as f32 / 20.0) {
                 let grey = |v| Color { r: v, g: v, b: v, a: 1.0 };
                 let covered = grey(v).mix(l.scrim.0, (l.scrim.1 * v + l.scrim.2).clamp(0.0, 1.0));
                 let picture = grey((l.curve.0 * v.powf(l.curve.1) + l.curve.2).min(1.0));
-                let ends = [(l.tint.0, l.sheen[0].1), (l.tint.1, l.sheen[2].1)];
-                for (behind, (tint, sheen)) in [covered, picture].into_iter().flat_map(|b| ends.map(|e| (b, e))) {
-                    let on = [tint, sheen].into_iter().fold(behind, |c, t| c.mix(t.alpha(1.0), t.a));
-                    assert!(p.text.contrast(on) >= 4.5, "dark {dark}, {strength}, {v}: {}", p.text.contrast(on));
+                let ends = [(l.tint.0, l.shade.0), (l.tint.1, l.shade.1)];
+                for (behind, (tint, shade)) in [covered, picture].into_iter().flat_map(|b| ends.map(|e| (b, e))) {
+                    let on = [tint, shade].into_iter().fold(behind, |c, t| c.mix(t.alpha(1.0), t.a));
+                    assert!(p.text.contrast(on) >= 4.5, "dark {dark}, {v}: {}", p.text.contrast(on));
                 }
             }
         }
     }
+    /// The tint of the settings changes panels, not the clearness of the islands.
     #[test]
-    fn liquid_glass_is_clearer_and_follows_the_tint() {
-        for dark in [true, false] {
-            let at = |s| {
-                let p = Palette::new(dark, rgb(0xfb923c), s);
-                (Liquid::new(&p, s).tint.0.a, p.tint.0.a)
-            };
-            assert!(at(0.3).0 < at(0.6).0 && at(0.6).0 < at(0.95).0);
-            assert!([0.3, 0.6, 0.95].iter().all(|s| at(*s).0 < at(*s).1));
-        }
+    fn liquid_glass_is_always_as_clear() {
+        let at = |s| Liquid::new(&Palette::new(true, rgb(0xfb923c), s));
+        assert_eq!(at(0.3), at(0.95));
+        assert_eq!((at(0.6).tint.0.a, at(0.6).frost), (0.13, 0.26));
+    }
+    #[test]
+    fn light_falls_on_the_edge_from_the_upper_left() {
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let on = |n, up| glint(0.0, n, 17.0, up);
+        let (left_top, top, right_top) = (on((-s, -s), 0.9), on((0.0, -1.0), 1.0), on((s, -s), 0.9));
+        let (left_bottom, bottom, right_bottom) = (on((-s, s), 0.1), on((0.0, 1.0), 0.0), on((s, s), 0.1));
+        assert!(left_top > top && top > right_top && right_bottom > bottom && bottom > left_bottom);
+        assert!(left_top > right_bottom);
+        // It gets lost further in, and the middle is plain.
+        assert!(glint(3.0, (0.0, -1.0), 17.0, 1.0) < top / 2.0);
+        assert!(glint(20.0, (0.0, -1.0), 17.0, 0.5) < 0.01);
     }
     /// WCAG AA for small text, on panels without glass and on what lies on them. On glass the wallpaper has a say too.
     #[test]

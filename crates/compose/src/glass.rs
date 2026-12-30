@@ -5,7 +5,7 @@
 use crate::effect::Effect;
 use crate::gfx::Gfx;
 use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Liquid, Palette};
+use smooth_shapes::color::{glint, Color, Liquid, Palette};
 use smooth_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -47,7 +47,9 @@ pub struct GlassStyle {
     /// What islands look like instead, if they do, and the shadow around them. There is none below clear glass, or it would
     /// be seen through it.
     liquid: Option<Liquid>,
-    halo: Option<CompositionNineGridBrush>,
+    /// The edge and the shadow of clear glass, by how round it is. It takes few brushes for all islands.
+    edges: RefCell<Vec<(u32, [CompositionNineGridBrush; 2])>>,
+    strength: f32,
     scale: f32,
 }
 
@@ -57,33 +59,77 @@ impl GlassStyle {
         let reach = (34.0 * scale).round();
         let drop = (reach * 0.18).round();
         let drop = (way.0 * drop, way.1 * drop);
-        let make = |corner: f32, hole: Option<(f32, f32)>| -> Result<CompositionNineGridBrush> {
-            let inset = reach + corner;
-            let n = (inset * 2.0) as u32 + 2;
-            let px = shadow_pixels(n, reach, corner, strength, hole);
-            let layer = gfx.layer()?;
-            layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
-            layer.stretch()?;
-            let nine = gfx.compositor.CreateNineGridBrush()?;
-            nine.SetInsets(inset)?;
-            nine.SetSource(layer.brush())?;
-            Ok(nine)
-        };
-        let shadow = if strength > 0.0 { Some(make((22.0 * scale * round).round(), None)?) } else { None };
-        // As round as an ordinary island, because here the inner side is seen too.
-        let halo = if strength > 0.0 && liquid.is_some() { Some(make((20.0 * scale * round).round(), Some(drop))?) } else { None };
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: drop, liquid, halo, scale })
+        let corner = (22.0 * scale * round).round();
+        let shadow = if strength > 0.0 { Some(nine(gfx, reach + corner, |n| shadow_pixels(n, reach, corner, strength, None))?) } else { None };
+        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: drop, liquid, edges: RefCell::default(), strength, scale })
     }
+    /// The edge and the shadow of clear glass that is so round.
+    fn edges(&self, gfx: &Rc<Gfx>, l: &Liquid, radius: u32) -> Result<[CompositionNineGridBrush; 2]> {
+        if let Some((_, b)) = self.edges.borrow().iter().find(|e| e.0 == radius) {
+            return Ok(b.clone());
+        }
+        let (r, reach) = (radius as f32, self.shadow_reach);
+        // Square glass has a bright edge too, and it reaches in as far.
+        let inset = r.max((16.0 * self.scale).round());
+        let rim = nine(gfx, inset, |n| rim_pixels(n, r, self.scale, l.shine))?;
+        let halo = nine(gfx, reach + inset, |n| shadow_pixels(n, reach, r, self.strength, Some(self.shadow_drop)))?;
+        let both = [rim, halo];
+        self.edges.borrow_mut().push((radius, both.clone()));
+        Ok(both)
+    }
+}
+
+/// A picture of which only the middle is stretched. `inset`: how far the rest reaches in; `pixels` gets the length of its sides.
+fn nine(gfx: &Rc<Gfx>, inset: f32, pixels: impl FnOnce(u32) -> Vec<u8>) -> Result<CompositionNineGridBrush> {
+    let n = (inset * 2.0) as u32 + 2;
+    let px = pixels(n);
+    let layer = gfx.layer()?;
+    layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
+    layer.stretch()?;
+    let nine = gfx.compositor.CreateNineGridBrush()?;
+    nine.SetInsets(inset)?;
+    nine.SetSource(layer.brush())?;
+    Ok(nine)
+}
+
+/// How far a point is from the edge of a square with round corners around the origin, and which way the edge faces there.
+/// Inside it is negative.
+fn edge_at((x, y): (f32, f32), half: f32, corner: f32) -> (f32, (f32, f32)) {
+    let (qx, qy) = (x.abs() - half + corner, y.abs() - half + corner);
+    let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
+    let way = if qx > 0.0 && qy > 0.0 {
+        let l = qx.hypot(qy);
+        (qx / l, qy / l)
+    } else if qx > qy {
+        (1.0, 0.0)
+    } else {
+        (0.0, 1.0)
+    };
+    (d, (way.0.copysign(x), way.1.copysign(y)))
+}
+
+/// The light on the edge of clear glass.
+fn rim_pixels(n: u32, corner: f32, scale: f32, shine: f32) -> Vec<u8> {
+    let half = n as f32 / 2.0;
+    let mut out = Vec::with_capacity((n * n * 4) as usize);
+    for y in 0..n {
+        for x in 0..n {
+            let (x, y) = (x as f32 + 0.5 - half, y as f32 + 0.5 - half);
+            let (d, way) = edge_at((x, y), half, corner);
+            let light = glint(-d / scale, way, 17.0, 0.5 - y / n as f32) * shine;
+            let a = light.min(1.0) * (0.5 - d).clamp(0.0, 1.0);
+            // A trace of blue in the white, blue first.
+            out.extend([1.0, 0.97, 0.95, 1.0].map(|c| (a * c * 255.0).round() as u8));
+        }
+    }
+    out
 }
 
 /// `hole`: leave out what is below the glass, and let the shadow fall that far from it.
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hole: Option<(f32, f32)>) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
-    let away = |x: f32, y: f32| {
-        let (qx, qy) = ((x - half).abs() - edge + corner, (y - half).abs() - edge + corner);
-        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner
-    };
+    let away = |x: f32, y: f32| edge_at((x - half, y - half), edge, corner).0;
     let (dx, dy) = hole.unwrap_or_default();
     let mut out = Vec::with_capacity((n * n * 4) as usize);
     for y in 0..n {
@@ -142,16 +188,18 @@ struct Wet {
     frost: f32,
     halo: SpriteVisual,
     body: [SpriteVisual; 3],
-    edge: ShapeVisual,
+    edge: SpriteVisual,
+    /// What the last two are made for.
+    radius: Cell<Option<u32>>,
 }
 
-/// Colours from the upper left corner to the lower right one, or from top to bottom.
-fn gradient(c: &Compositor, slanted: bool, stops: &[(f32, Color)]) -> Result<CompositionLinearGradientBrush> {
+/// From top to bottom.
+fn gradient(c: &Compositor, (top, bottom): (Color, Color)) -> Result<CompositionLinearGradientBrush> {
     let b = c.CreateLinearGradientBrush()?;
     b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-    b.SetEndPoint(Vector2 { X: if slanted { 1.0 } else { 0.0 }, Y: 1.0 })?;
-    for (at, color) in stops {
-        b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(*color))?)?;
+    b.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+    for (at, color) in [(0.0, top), (1.0, bottom)] {
+        b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(color))?)?;
     }
     Ok(b)
 }
@@ -278,6 +326,18 @@ impl Glass {
             let w = self.pour(s, l)?;
             self.wet.replace(Some(w));
         }
+        if let (true, Some(l), Some(w)) = (on, &s.liquid, &*self.wet.borrow()) {
+            // The light on the edge depends on how round it is, and that changes with the size.
+            let radius = self.target().radius.round().max(0.0) as u32;
+            if w.radius.get() != Some(radius) {
+                let [rim, halo] = s.edges(&self.gfx, l, radius)?;
+                w.edge.SetBrush(&rim)?;
+                if s.strength > 0.0 {
+                    w.halo.SetBrush(&halo)?;
+                }
+                w.radius.set(Some(radius));
+            }
+        }
         if self.wet_on.replace(on) == on {
             return Ok(());
         }
@@ -285,7 +345,7 @@ impl Glass {
     }
     fn pour(&self, s: &GlassStyle, l: &Liquid) -> Result<Wet> {
         let c = &self.gfx.compositor;
-        let (lens, tint, sheen) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        let (lens, tint, shade) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         let behind = match &s.backdrop {
             Backdrop::Live => c.CreateHostBackdropBrush()?.cast()?,
             Backdrop::Wallpaper(b) => b.clone(),
@@ -293,9 +353,9 @@ impl Glass {
         };
         let live = matches!(s.backdrop, Backdrop::Live);
         lens.SetBrush(&guard(c, &behind, live, l)?)?;
-        tint.SetBrush(&gradient(c, false, &[(0.0, l.tint.0), (1.0, l.tint.1)])?)?;
-        sheen.SetBrush(&gradient(c, false, &l.sheen)?)?;
-        let body = [lens, tint, sheen];
+        tint.SetBrush(&gradient(c, l.tint)?)?;
+        shade.SetBrush(&gradient(c, l.shade)?)?;
+        let body = [lens, tint, shade];
         for (i, v) in body.iter().enumerate() {
             if let (0, Backdrop::Wallpaper(_)) = (i, &s.backdrop) {
                 // Drawn as if it were the whole screen.
@@ -306,31 +366,10 @@ impl Glass {
             }
         }
 
-        let halo = c.CreateSpriteVisual()?;
-        if let Some(b) = &s.halo {
-            let r = s.shadow_reach;
-            halo.SetBrush(b)?;
-            halo.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r}, 0)")))?)?;
-            halo.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + {0}, g.h + {0})", r * 2.0)))?)?;
-        }
-
-        // The edge is one bright line with fainter ones inside it, as light gets lost in thick glass.
-        let edge = c.CreateShapeVisual()?;
-        edge.SetSize(self.rim.Size()?)?;
-        let (outer, inner) = (1.25 * s.scale, 1.5 * s.scale);
-        let lines = std::iter::once((0.0, outer, 1.0)).chain(Liquid::FALL.iter().enumerate().map(|(i, f)| (outer + inner * i as f32, inner, *f)));
-        for (from, thick, bright) in lines {
-            let inset = from + thick / 2.0;
-            let line = c.CreateRoundedRectangleGeometry()?;
-            let follow = |name: &HSTRING, e: String| line.StartAnimation(name, &self.expr(&HSTRING::from(e))?);
-            follow(h!("Offset"), format!("Vector2(g.px - g.w * g.ax + {inset}, g.py - g.h * g.ay + {inset})"))?;
-            follow(h!("Size"), format!("Vector2(Max(g.w - {0}, 0), Max(g.h - {0}, 0))", inset * 2.0))?;
-            let r = format!("Max(Min(g.r, Min(g.w, g.h) / 2) - {inset}, 0)");
-            follow(h!("CornerRadius"), format!("Vector2({r}, {r})"))?;
-            let shape = c.CreateSpriteShapeWithGeometry(&line)?;
-            shape.SetStrokeThickness(thick)?;
-            shape.SetStrokeBrush(&gradient(c, true, &l.rim.map(|(at, color)| (at, color.alpha(color.a * bright))))?)?;
-            edge.Shapes()?.Append(&shape)?;
+        let (halo, edge) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        for (v, r) in [(&halo, s.shadow_reach), (&edge, 0.0)] {
+            v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r}, 0)")))?)?;
+            v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + {0}, g.h + {0})", r * 2.0)))?)?;
         }
 
         // Nothing of it goes in before all of it is made.
@@ -343,7 +382,7 @@ impl Glass {
         self.root.Children()?.InsertAbove(&edge, &self.rim)?;
         halo.SetOpacity(0.0)?;
         self.root.Children()?.InsertAtBottom(&halo)?;
-        Ok(Wet { frost: if live { l.frost } else { 1.0 }, halo, body, edge })
+        Ok(Wet { frost: if live { l.frost } else { 1.0 }, halo, body, edge, radius: Cell::new(None) })
     }
     /// Show the parts that make up how it is to look now.
     fn dress(&self, time: Duration) -> Result<()> {
@@ -436,9 +475,6 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
-        if let Some(w) = &*self.wet.borrow() {
-            w.edge.SetSize(s)?;
-        }
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
@@ -739,4 +775,33 @@ pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>,
 /// Quick start, long soft landing.
 pub fn ease(c: &Compositor) -> Result<CubicBezierEasingFunction> {
     c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.3, Y: 1.0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_edge_faces_outwards() {
+        assert_eq!(edge_at((0.0, -20.0), 20.0, 20.0), (0.0, (0.0, -1.0)));
+        assert_eq!(edge_at((-30.0, 5.0), 40.0, 10.0), (-10.0, (-1.0, 0.0)));
+        let (d, (x, y)) = edge_at((40.0, 40.0), 40.0, 10.0);
+        assert!(d > 4.0 && x > 0.7 && y > 0.7, "beyond a round corner");
+    }
+    /// The picture is bright at the top, dark in the middle, and there is nothing beyond the round corners. The shadow around clear
+    /// glass is the other way round.
+    #[test]
+    fn light_on_the_edge_and_shadow_outside() {
+        let at = |px: &[u8], n: u32, x: u32, y: u32| px[((y * n + x) * 4 + 3) as usize];
+        let (n, r) = (48, 23.0);
+        let rim = rim_pixels(n, r, 1.0, 1.2);
+        assert_eq!(at(&rim, n, 0, 0), 0);
+        assert!(at(&rim, n, 24, 0) > 90 && at(&rim, n, 24, 24) < 12);
+        assert!(at(&rim, n, 24, 0) > at(&rim, n, 24, 47), "the light comes from above");
+        assert!(at(&rim, n, 7, 7) > at(&rim, n, 40, 7), "and from the left");
+        let (n, reach) = (2 * (34 + 23) + 2, 34.0);
+        let halo = shadow_pixels(n, reach, r, 0.4, Some((0.0, 6.0)));
+        assert_eq!(at(&halo, n, n / 2, n / 2), 0);
+        assert!(at(&halo, n, n / 2, n - 32) > 20);
+    }
 }

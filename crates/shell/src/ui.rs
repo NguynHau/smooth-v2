@@ -841,7 +841,7 @@ pub mod tests {
                 let backdrop = if picture { Backdrop::Wallpaper(wallpaper.brush().cast().unwrap()) } else { Backdrop::Live };
                 GlassStyle::new(&easel.gfx, backdrop, 1.0, (0.3, 1.0), (0.0, 1.0), liquid).unwrap()
             };
-            let (plain, wet) = (style(None), style(Some(Liquid::new(&st.pal, 0.5))));
+            let (plain, wet) = (style(None), style(Some(Liquid::new(&st.pal))));
             let glass = Glass::new(&easel.gfx, (400.0, 100.0)).unwrap();
             let parts = || glass.root.Children().unwrap().Count().unwrap();
             let before = parts();
