@@ -866,9 +866,11 @@ pub fn day_color(c: &Palette, h: &Holiday) -> Color {
         }
         (true, true) => rgb(0x60a5fa),
         (true, false) => rgb(0x2563eb),
-        (false, true) => rgb(0xfb923c),
-        (false, false) => rgb(0xc2410c),
+        (false, _) => orange(c.dark),
     }
+}
+pub fn orange(dark: bool) -> Color {
+    rgb(if dark { 0xfb923c } else { 0xc2410c })
 }
 /// The colour of the number of a day with these: that of mathematics if it is among them.
 pub fn number_color(c: &Palette, all: &[Holiday]) -> Option<Color> {

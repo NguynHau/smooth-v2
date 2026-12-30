@@ -219,6 +219,8 @@ fn replace_pictures(have: &mut HashMap<isize, Rc<Bitmap>>, new: Vec<(isize, os::
 
 /// About the batteries of Bluetooth devices.
 struct Devices {
+    /// The tile that says what is connected can be seen.
+    tile: bool,
     /// Whether Windows tells about those that come and go.
     watched: bool,
     /// One has come since they were read.
@@ -577,7 +579,7 @@ impl App {
             apps_at: None,
             apps_again: vec![],
             config_at,
-            devices: Devices { watched: false, fresh: false, next: Instant::now() },
+            devices: Devices { tile: false, watched: false, fresh: false, next: Instant::now() },
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
@@ -1409,12 +1411,15 @@ impl App {
     }
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
-        let on = self.st.cfg.status.devices && self.visible;
+        let rings = self.st.cfg.status.devices;
+        let on = (rings || self.devices.tile) && self.visible;
         if on != self.devices.watched {
-            (self.devices.watched, self.devices.next) = (on, Instant::now());
+            // The panel with the tile reads them itself as it opens.
+            let next = Instant::now() + Duration::from_secs(if rings { 0 } else { 600 });
+            (self.devices.watched, self.devices.next) = (on, next);
             let _ = self.to.net.send(net::Cmd::WatchDevices(on));
         }
-        if on && self.shows(|i| i == Island::Status) && !self.game {
+        if on && (self.devices.tile || self.shows(|i| i == Island::Status) && !self.game) {
             self.at(Tick::Devices, self.devices.next);
         } else {
             self.cancel(Tick::Devices);
@@ -2847,13 +2852,16 @@ impl App {
     fn watch(&mut self, panel: Option<&What>) {
         let main = matches!(panel, Some(What::Quick(Quick::Main)));
         let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
-        let microphones = has(Tile::Microphones);
+        let (microphones, devices) = (has(Tile::Microphones), has(Tile::Bluetooth));
         let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
         if std::mem::replace(&mut self.microphones, microphones) != microphones {
             let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
         }
         if std::mem::replace(&mut self.watched, net) != net {
             let _ = self.to.net.send(net::Cmd::Watch(net));
+        }
+        if std::mem::replace(&mut self.devices.tile, devices) != devices {
+            self.look_at_devices();
         }
     }
     /// Have ready what a panel is going to show.

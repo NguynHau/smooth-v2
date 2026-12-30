@@ -551,7 +551,8 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
         let mut pending: Option<Scan> = None;
         let mut last = None;
         let mut attempts = Attempts::default();
-        let mut cmd = Cmd::Refresh;
+        // With the devices, or the first look at the panel would say that none is connected.
+        let mut cmd = Cmd::Devices;
         loop {
             let mut scan = matches!(cmd, Cmd::Scan);
             let mut devices = matches!(cmd, Cmd::Devices);

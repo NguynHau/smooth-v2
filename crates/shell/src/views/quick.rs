@@ -2,6 +2,7 @@
 use super::bar::{battery_color, device_color, device_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::{rgb, Color};
 use smooth_core::config::{Theme, Tile};
 use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
@@ -286,24 +287,53 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
     ui.text(title, h, 15.0, 600, ui.c.text);
 }
 
+/// How a tile stands. One that is on but connected to nothing has only its circle lit, in orange.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lit {
+    Off,
+    Alone,
+    On,
+}
+impl Lit {
+    fn of(on: bool, connected: bool) -> Lit {
+        match (on, connected) {
+            (false, _) => Lit::Off,
+            (true, false) => Lit::Alone,
+            (true, true) => Lit::On,
+        }
+    }
+}
+impl From<bool> for Lit {
+    fn from(on: bool) -> Lit {
+        Lit::of(on, true)
+    }
+}
+
 /// A wide tile: the left part switches, the arrow leads further.
 #[allow(clippy::too_many_arguments)]
-fn wide(ui: &mut Ui, r: Rect, t: Tile, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
-    let c = ui.c;
-    if on {
+fn wide(ui: &mut Ui, r: Rect, t: Tile, glyph: char, title: &str, sub: &str, lit: impl Into<Lit>, act: Act, more: Option<Act>) {
+    let (c, lit) = (ui.c, lit.into());
+    if lit == Lit::On {
         ui.chosen(r, 17.0, 0.24);
     } else {
         ui.plate(r, 17.0, c.card);
     }
     // Some have nothing to switch and only lead further.
-    let role = if matches!(act, Act::Open(_) | Act::Url(_)) { Role::Button } else { Role::Toggle(on) };
+    let role = if matches!(act, Act::Open(_) | Act::Url(_)) { Role::Button } else { Role::Toggle(lit != Lit::Off) };
     let s = ui.spot(r, &pair(title, sub), 17.0, act);
     s.role = role;
     s.alt = page(t);
     let mut a = r.inset(11.0, 0.0);
     let i = a.cut_left(36.0).center(36.0, 36.0);
-    ui.p.circle(i.cx(), i.cy(), 18.0, if on { c.accent } else { c.track });
-    ui.p.icon(glyph, i, 16.0, if on { c.on_accent } else { c.text });
+    let (circle, ink) = match lit {
+        Lit::Off => (c.track, c.text),
+        // A contrast theme has colours of its own.
+        Lit::Alone if c.edge.is_some() => (c.warn, c.solid),
+        Lit::Alone => (super::home::orange(c.dark), if c.dark { rgb(0x101014) } else { Color::WHITE }),
+        Lit::On => (c.accent, c.on_accent),
+    };
+    ui.p.circle(i.cx(), i.cy(), 18.0, circle);
+    ui.p.icon(glyph, i, 16.0, ink);
     a.cut_left(10.0);
     if let Some(m) = more {
         let b = a.cut_right(22.0);
@@ -353,7 +383,7 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
             let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
             match n.wifi {
                 Some(on) if n.wireless || n.name.is_empty() => {
-                    wide(ui, r, t, if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(open(Quick::Wifi)))
+                    wide(ui, r, t, if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, Lit::of(on, !n.name.is_empty()), Act::Wifi(!on), Some(open(Quick::Wifi)))
                 }
                 w => {
                     let act = if w.is_some() { open(Quick::Wifi) } else { page(t) };
@@ -370,9 +400,9 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
                 _ if n.bluetooth.is_none() => tr("Not available"),
                 _ if !on => tr("Off"),
                 Some(d) => d,
-                None => tr("On"),
+                None => tr("Not connected"),
             };
-            wide(ui, r, t, g::BLUETOOTH, "Bluetooth", sub, on, Act::Bluetooth(!on), n.bluetooth.map(|_| open(Quick::Bluetooth)));
+            wide(ui, r, t, g::BLUETOOTH, "Bluetooth", sub, Lit::of(on, device.is_some()), Act::Bluetooth(!on), n.bluetooth.map(|_| open(Quick::Bluetooth)));
         }
         Tile::Sound => {
             let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
@@ -905,6 +935,30 @@ mod tests {
         assert!(device(&st, &phones).is_none() && device(&st, &mouse).is_some());
         st.net.asked = asked(true);
         assert!(matches!(device(&st, &phones), Some(Act::Device(_, true))));
+    }
+    #[test]
+    fn on_without_a_connection_is_neither_on_nor_off() {
+        use crate::ui::tests::{screen, state, Easel};
+        assert_eq!([(false, false), (false, true), (true, false), (true, true)].map(|(on, c)| Lit::of(on, c)), [Lit::Off, Lit::Off, Lit::Alone, Lit::On]);
+        let (easel, ctx, mut st) = (Easel::new(), screen(1080.0), state());
+        st.cfg.quick.tiles = vec![Tile::Network, Tile::Bluetooth];
+        (st.net.wifi, st.net.bluetooth, st.net.name) = (Some(true), Some(true), String::new());
+        st.net.devices = vec![Bluetooth { container: 1, name: "Mouse".into(), ..Default::default() }];
+        let says = |st: &State, act: fn(&Act) -> bool| {
+            let out = easel.draw(st, ctx, size(st, ctx, Quick::Main), |ui| draw(ui, Quick::Main));
+            let s = out.spots.into_iter().find(|s| act(&s.act)).unwrap();
+            assert!(matches!(s.role, Role::Toggle(true)), "a click switches it off");
+            s.label
+        };
+        fn wifi(a: &Act) -> bool {
+            matches!(a, Act::Wifi(false))
+        }
+        fn bluetooth(a: &Act) -> bool {
+            matches!(a, Act::Bluetooth(false))
+        }
+        assert!(says(&st, wifi).contains(tr("Not connected")) && says(&st, bluetooth).contains(tr("Not connected")));
+        (st.net.name, st.net.wireless, st.net.devices[0].connected) = ("Home".into(), true, true);
+        assert!(says(&st, wifi).contains("Home") && says(&st, bluetooth).contains("Mouse"));
     }
     #[test]
     fn mixer_keeps_volume_and_tray_in_place() {
