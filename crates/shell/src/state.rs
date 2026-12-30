@@ -34,6 +34,8 @@ pub enum What {
     Home,
     /// The music card of Home on its own.
     Player,
+    /// The music at the edge across from the bar: its pill, or all of it.
+    Aloft(bool),
     /// The whole month, which the clock can open.
     Calendar,
     Start,
@@ -242,6 +244,12 @@ pub enum Act {
     Toggle(What),
     Close,
     App(String),
+    /// The music across from the bar becomes a card, or a pill again.
+    Aloft(bool),
+    /// More lines of the song on that card, or fewer.
+    Stretch,
+    /// Play this song again and again, or not any more.
+    Again,
     /// Go to that second of the song.
     Seek(f64),
     /// The window of that app with the song that plays.
@@ -550,6 +558,38 @@ pub struct Keys {
     pub hold: bool,
 }
 
+/// A blurred cover, and how bright it is where it is darkest and where it is brightest, 0–1.
+pub struct Mist {
+    pub pixels: Pixels,
+    pub range: (f32, f32),
+}
+
+/// The same ready to be drawn, and the cover it was made from.
+pub struct Misty {
+    pub cover: Arc<Pixels>,
+    pub picture: Rc<Bitmap>,
+    pub range: (f32, f32),
+}
+impl Misty {
+    pub fn new(cover: Arc<Pixels>, Mist { pixels: p, range }: Mist) -> Self {
+        Self { cover, picture: Bitmap::new(p.w, p.h, p.bgra), range }
+    }
+}
+
+/// How long before its end a song is sent back to the start, in seconds: players tell where they are only roughly.
+const LAST: f64 = 0.8;
+/// What is shorter than this is no song to be sent back again and again.
+const SHORT: f64 = 5.0;
+
+/// The music across from the bar: on which screen, and whether it is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Aloft {
+    pub monitor: isize,
+    pub open: bool,
+    /// Drawn out to more lines of the song.
+    pub long: bool,
+}
+
 /// Something small that has just changed: a sign, what it is, and how it is now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hint {
@@ -661,6 +701,12 @@ pub struct State {
     pub silent: Option<Instant>,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
+    /// That cover once more, blurred, for the music across from the bar.
+    pub mist: Option<Misty>,
+    /// Where the music is when it has left the pill. It stays there from one song to the next.
+    pub aloft: Option<Aloft>,
+    /// Title and artist of the song that begins again at its end, where the player cannot do that by itself.
+    pub again: Option<(String, String)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub mixer: bool,
@@ -884,6 +930,9 @@ impl State {
             silent: None,
             players: vec![],
             cover: None,
+            mist: None,
+            aloft: None,
+            again: None,
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
@@ -1298,6 +1347,29 @@ impl State {
     fn heard(&self, t: &os::media::Track) -> bool {
         self.cfg.pill.music && !self.cfg.pill.quiet.contains(&t.app)
     }
+    /// The same, unless it has left the pill for the other edge of the screen.
+    fn pill_music(&self) -> Option<&os::media::Track> {
+        self.music().filter(|_| self.aloft.is_none())
+    }
+    /// Whether the music is across from the bar on that screen, and if so, whether it is open. As a pill it leaves when the one
+    /// on the bar would show something else again.
+    pub fn aloft_on(&self, monitor: isize) -> Option<bool> {
+        let a = self.aloft.filter(|a| a.monitor == monitor)?;
+        let t = self.music()?;
+        let stays = a.open || t.playing || self.keys.is_some_and(|k| k.hold) || self.gives_way().is_none_or(|t| t > Instant::now());
+        stays.then_some(a.open)
+    }
+    /// Whether this song begins again at its end; `None` if nobody can make it.
+    pub fn repeats(&self) -> Option<bool> {
+        let t = self.track.as_ref()?;
+        let ours = || self.again.as_ref().is_some_and(|a| (&a.0, &a.1) == (&t.title, &t.artist));
+        t.repeat.or_else(|| (t.can_seek && t.duration > SHORT).then(ours))
+    }
+    /// When to send the song back to its start, in seconds from now. A player that is let go to the end would take the next one.
+    pub fn begins_again(&self) -> Option<f64> {
+        let t = self.track.as_ref().filter(|t| t.playing && t.repeat.is_none() && self.repeats() == Some(true))?;
+        Some((t.duration - LAST - t.now()).max(0.0))
+    }
     /// The number of the line that is being sung.
     pub fn line(&self) -> Option<usize> {
         lyrics::line_at(self.lyrics.as_ref()?, self.music()?.now())
@@ -1338,7 +1410,7 @@ impl State {
             Pill::Toast
         } else if self.tells(monitor) && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.music().is_some() && self.song_until.is_some_and(|t| t > now) {
+        } else if self.pill_music().is_some() && self.song_until.is_some_and(|t| t > now) {
             Pill::Media
         } else {
             self.pill_rest()
@@ -1348,13 +1420,13 @@ impl State {
     pub fn pill_rest(&self) -> Pill {
         if self.timer.is_some() {
             Pill::Timer
-        } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
+        } else if self.pill_music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.music().is_some() && self.gives_way().is_none_or(|t| t > Instant::now()) {
+        } else if self.pill_music().is_some() && self.gives_way().is_none_or(|t| t > Instant::now()) {
             Pill::Media
         } else {
             Pill::Idle
@@ -1398,9 +1470,13 @@ impl State {
         let more = what != self.pill_rest() || news || self.keys.is_some_and(|k| k.monitor == monitor);
         self.cfg.bar.edge.upright() && what != Pill::Idle && more && self.no_place.get() != Some(monitor)
     }
+    /// Whether the pill has no place on the bar at rest: by choice, or because it is what lies across from the bar.
+    pub fn pill_leaves(&self, monitor: isize) -> bool {
+        self.cfg.pill.at_rest == AtRest::Nothing || self.aloft_on(monitor).is_some()
+    }
     /// Whether the pill stays off the bar, as it has nothing to say.
     pub fn pill_away(&self, monitor: isize) -> bool {
-        self.cfg.pill.at_rest == AtRest::Nothing && self.pill(monitor) == Pill::Idle
+        self.pill_leaves(monitor) && self.pill(monitor) == Pill::Idle
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
@@ -1682,6 +1758,48 @@ pub mod tests {
         st.told_on = Some(2);
         assert_eq!([st.card(1), st.card(2)], [None, Some(Corner::TopRight)]);
     }
+    #[test]
+    fn music_across_from_the_bar_is_not_in_the_pill_too() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.track = Some(track("a", true));
+        assert_eq!((st.pill(1), st.aloft_on(1)), (Pill::Media, None));
+        st.aloft = Some(Aloft { monitor: 1, open: false, long: false });
+        st.song_until = Some(Instant::now() + Duration::from_secs(60));
+        assert!(st.pill(1) == Pill::Idle && st.aloft_on(1) == Some(false) && st.aloft_on(2).is_none());
+        // It has left the bar there altogether, until there is something else to tell.
+        assert_eq!([st.pill_away(1), st.pill_away(2)], [true, false]);
+        st.hint = Some(Hint { glyph: ' ', what: "Caps Lock".into(), how: "", until: Instant::now() + Duration::from_secs(60) });
+        assert!(!st.pill_away(1));
+        st.hint = None;
+        // Silent for long, it leaves as it would leave the pill, unless it is open.
+        st.track = Some(track("a", false));
+        (st.cfg.pill.at_rest, st.silent) = (AtRest::Date, Instant::now().checked_sub(SILENCE));
+        assert_eq!(st.aloft_on(1), None);
+        st.aloft = Some(Aloft { monitor: 1, open: true, long: false });
+        assert_eq!(st.aloft_on(1), Some(true));
+        st.track = None;
+        assert_eq!(st.aloft_on(1), None);
+    }
+    #[test]
+    fn a_song_is_sent_back_only_if_its_player_cannot_do_it() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        assert_eq!((st.repeats(), st.begins_again()), (None, None));
+        st.track = Some(track("a", true));
+        assert_eq!((st.repeats(), st.begins_again()), (Some(false), None));
+        st.again = Some(("Northern Lights".into(), "The Quiet Hours".into()));
+        assert!(st.repeats() == Some(true) && st.begins_again().is_some_and(|s| (198.0..=199.2).contains(&s)));
+        // Right at the end nothing puts it off any more.
+        st.track.as_mut().unwrap().position = 200.0;
+        assert_eq!(st.begins_again(), Some(0.0));
+        st.track.as_mut().unwrap().playing = false;
+        assert_eq!(st.begins_again(), None);
+        st.track = Some(os::media::Track { repeat: Some(true), ..track("a", true) });
+        assert_eq!((st.repeats(), st.begins_again()), (Some(true), None));
+        st.track = Some(os::media::Track { title: "Another".into(), ..track("a", true) });
+        assert_eq!(st.repeats(), Some(false), "it was about that one song");
+        st.track = Some(os::media::Track { can_seek: false, ..track("a", true) });
+        assert_eq!(st.repeats(), None);
+    }
     pub fn track(app: &str, playing: bool) -> os::media::Track {
         let (title, artist) = ("Northern Lights".into(), "The Quiet Hours".into());
         os::media::Track {
@@ -1696,6 +1814,7 @@ pub mod tests {
             can_next: true,
             can_prev: true,
             can_seek: true,
+            repeat: None,
             source: Some(0),
             sources: 1,
         }

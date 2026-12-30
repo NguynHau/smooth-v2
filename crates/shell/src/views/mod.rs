@@ -63,7 +63,7 @@ pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
         What::Home => tr("Home").into(),
-        What::Player => tr("Music").into(),
+        What::Player | What::Aloft(_) => tr("Music").into(),
         What::StartFolder(_) => st.start_folder().map_or_else(|| tr("Folder").into(), |f| f.name.clone()),
         What::Calendar => tr("Calendar").into(),
         What::Start => tr("Start").into(),
@@ -111,8 +111,9 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
-        What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
+        What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW,
         What::Player => MEDIA | SOUND | ICONS | VIEW,
+        What::Aloft(_) => MEDIA | SOUND | ICONS | VIEW | PILL,
         What::Start | What::StartFolder(_) => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
         What::Code => PILL | VIEW,
@@ -174,23 +175,14 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
                 Pill::Idle => format!("{:?}", st.cfg.pill.at_rest),
                 p => format!("{p:?}"),
             },
-            match st.keys {
-                _ if st.pill(monitor) != Pill::Media => String::new(),
-                Some(k) if k.monitor == monitor => "keys".into(),
-                _ => {
-                    if bar::singing(st) {
-                        "words".into()
-                    } else {
-                        String::new()
-                    }
-                }
-            } + if st.pill_lies(monitor) { " lies" } else { "" },
+            if st.pill(monitor) == Pill::Media { beside_the_cover(st, monitor) } else { "" }.to_string() + if st.pill_lies(monitor) { " lies" } else { "" },
         ),
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Note => (st.toast.as_ref().map_or(String::new(), |t| format!("note{}{}", t.note.id, t.note.title)), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Calendar => (format!("calendar{}", st.wide), String::new()),
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
+        What::Aloft(open) => (format!("aloft{open}{}", st.track.as_ref().map_or("", |t| t.title.as_str())), if *open { "" } else { beside_the_cover(st, monitor) }.into()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
         What::Start => (format!("start{}", st.draft(Field::Search).trim().is_empty()), String::new()),
@@ -203,6 +195,15 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     Key { shell, content }
 }
 
+/// What the pill has next to the cover: the keys of the music, its words, or its name.
+fn beside_the_cover(st: &State, monitor: isize) -> &'static str {
+    match st.keys {
+        Some(k) if k.monitor == monitor => "keys",
+        _ if bar::singing(st) => "words",
+        _ => "",
+    }
+}
+
 /// The island whose own buttons are still there while it is this panel, along the edge of the screen: from there one gets to
 /// another part of it, or back.
 fn buttons(st: &State, monitor: isize, w: &What) -> Option<Island> {
@@ -212,6 +213,15 @@ fn buttons(st: &State, monitor: isize, w: &What) -> Option<Island> {
 /// The parts of the state that a view shows on that screen, with the buttons along its edge.
 pub fn shows(st: &State, monitor: isize, w: &What) -> u32 {
     topics(w) | buttons(st, monitor, w).map_or(0, |i| topics(&What::Island(i)))
+}
+
+/// What of a page is painted. The card of the music has all of its length from the start, and the glass uncovers as much of it as
+/// it is pulled out, so nothing is painted on the way.
+pub fn canvas(st: &State, w: &What, r: smooth_core::Rect) -> smooth_core::Rect {
+    match w {
+        What::Aloft(true) => smooth_core::Rect { h: home::aloft_heights(st).1, ..r },
+        _ => r,
+    }
 }
 
 /// Size in units of the interface, before scaling.
@@ -228,6 +238,8 @@ fn own_size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
         What::Player => home::player_size(st),
+        What::Aloft(false) => bar::aloft_size(st, sh, ctx),
+        What::Aloft(true) => home::aloft_size(st, ctx),
         What::Calendar => home::month_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::StartFolder(_) => start::folder_size(st, ctx),
@@ -259,7 +271,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 /// Corner radius of glass of that size.
 pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
     let round = match what {
-        What::Island(_) => (w.min(h) / 2.0).min(24.0),
+        What::Island(_) | What::Aloft(false) => (w.min(h) / 2.0).min(24.0),
         What::Menu(_) | What::Widget(smooth_core::config::Island::Tray) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
@@ -271,10 +283,9 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
 
 pub fn draw(ui: &mut Ui, w: &What) {
     let ctx = ui.ctx;
-    if let Some(r) = ctx.rest.filter(|_| *w != What::Shot && crate::overlay::grown_from(ui.st, ctx.monitor, w).is_some()) {
-        // Where the island was, a click makes the panel an island again. Whatever else is there lies on top.
-        let r = rect(0.0, r.y, ui.area.w, r.h);
-        ui.spot(r, smooth_core::i18n::tr("Close"), 0.0, Act::Close).glow = None;
+    if *w != What::Shot && crate::overlay::grown_from(ui.st, ctx.monitor, w).is_some() {
+        // Where there is nothing else, a click makes the panel an island again. Whatever there is lies on top.
+        ui.spot(ui.area, smooth_core::i18n::tr("Close"), 0.0, Act::Close).glow = None;
     }
     let row = buttons(ui.st, ctx.monitor, w).map(|i| {
         let r = if ui.st.cfg.bar.edge == Edge::Bottom { ui.area.cut_bottom(bar::H) } else { ui.area.cut_top(bar::H) };
@@ -299,6 +310,8 @@ fn view(ui: &mut Ui, w: &What) {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
+        What::Aloft(false) => bar::aloft(ui),
+        What::Aloft(true) => home::aloft(ui),
         What::Calendar => home::month(ui),
         What::Start => start::draw(ui),
         What::StartFolder(_) => start::folder(ui),
@@ -346,7 +359,7 @@ pub fn body(ui: &mut Ui, w: &What) {
 mod tests {
     use super::*;
     #[test]
-    fn a_click_where_the_island_was_closes_the_panel() {
+    fn a_click_on_an_empty_place_closes_the_panel() {
         use windows::Win32::System::WinRT::*;
         // The compositor wants one on its thread.
         let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
@@ -370,11 +383,11 @@ mod tests {
                 })
                 .unwrap();
                 let hit = |x: f32, y: f32| out.spots.iter().rposition(|s| s.r.contains(x, y)).map(|i| &out.spots[i].act);
-                // At the very edge, all along the panel.
-                let y = if edge == Edge::Bottom { r.h - 1.0 } else { 1.0 };
-                for x in [1.0, r.w / 2.0, r.w - 1.0] {
-                    assert!(matches!(hit(x, y), Some(Act::Close)), "{w:?} at {edge:?}");
+                // All around it, whatever is in the middle.
+                for (x, y) in [1.0, r.w / 2.0, r.w - 1.0].into_iter().flat_map(|x| [(x, 1.0), (x, r.h - 1.0)]).chain([(1.0, r.h / 2.0), (r.w - 1.0, r.h / 2.0)]) {
+                    assert!(matches!(hit(x, y), Some(Act::Close)), "{w:?} at {edge:?}: {x} {y}");
                 }
+                assert_eq!(out.spots.iter().filter(|s| s.shuts()).count(), 1);
                 if let Some(i) = buttons(&st, 0, &w) {
                     // Its own buttons are on it, at the same place, and nothing else reaches there.
                     let row: Vec<_> = out.spots.iter().filter(|s| s.r.y >= rest.y && s.r.bottom() <= rest.bottom()).collect();
@@ -412,7 +425,10 @@ mod tests {
         let pill = |st: &State, monitor| key(st, &What::Island(smooth_core::config::Island::Pill), monitor);
         st.track = Some(crate::state::tests::track("player", true));
         let plain = pill(&st, 1);
+        // A click opens the card as another page, and there the keys change nothing.
+        let (small, large) = (key(&st, &What::Aloft(false), 1), key(&st, &What::Aloft(true), 1));
         st.keys = Some(Keys { monitor: 1, width: 200.0, hold: false });
+        assert_eq!((change(&small, &large), change(&small, &key(&st, &What::Aloft(false), 1)), change(&large, &key(&st, &What::Aloft(true), 1))), (Change::Page, Change::Content, Change::InPlace));
         assert_eq!((change(&plain, &pill(&st, 1)), change(&plain, &pill(&st, 2))), (Change::Content, Change::InPlace));
         // The words take the place of the title, and that of the next line is no news.
         let line = |at| smooth_core::lyrics::Line { at, text: "La".into() };

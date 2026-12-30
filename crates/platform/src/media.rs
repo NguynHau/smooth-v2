@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::*;
+use windows::Media::MediaPlaybackAutoRepeatMode as Repeat;
 use windows::Storage::Streams::*;
 use windows_future::{AsyncStatus, IAsyncOperation};
 
@@ -27,6 +28,8 @@ pub struct Track {
     pub can_next: bool,
     pub can_prev: bool,
     pub can_seek: bool,
+    /// Whether the player begins this song again at its end; `None` if it cannot be told to.
+    pub repeat: Option<bool>,
     /// Its place among all that offer something to play, and how many these are.
     pub source: Option<usize>,
     pub sources: usize,
@@ -50,7 +53,7 @@ impl PartialEq for Track {
         same_cover
             && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek)
                 == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek)
-            && (self.source, self.sources) == (o.source, o.sources)
+            && (self.repeat, self.source, self.sources) == (o.repeat, o.source, o.sources)
             && (self.now() - o.now()).abs() < 1.5
     }
 }
@@ -67,6 +70,8 @@ pub enum Cmd {
     Next,
     Prev,
     Seek(f64),
+    /// Play this song again and again, or go on as before.
+    Repeat(bool),
     /// Follow the one in this place.
     Source(usize),
     Players,
@@ -281,6 +286,11 @@ fn place<T: PartialEq>(all: &[T], one: &T, app: &str, name: impl Fn(&T) -> Strin
     })
 }
 
+/// A player that does not say plays each song once.
+fn repeats(s: &Session) -> Repeat {
+    s.GetPlaybackInfo().and_then(|i| i.AutoRepeatMode()?.Value()).unwrap_or(Repeat::None)
+}
+
 fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), all: &[Session]) -> Result<Track> {
     let i = s.GetPlaybackInfo()?;
     let c = i.Controls()?;
@@ -303,6 +313,7 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), all: &[Sessio
         can_next: c.IsNextEnabled()?,
         can_prev: c.IsPreviousEnabled()?,
         can_seek: c.IsPlaybackPositionEnabled()? && end > 0.0,
+        repeat: c.IsRepeatEnabled()?.then(|| repeats(s) == Repeat::Track),
         source: place(all, s, &name(s), name),
         sources: all.len(),
     })
@@ -328,6 +339,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut song = (String::new(), String::new(), None);
         // Has a missing cover been asked for a second time?
         let mut again = false;
+        // How the player went on before it was told to repeat one song.
+        let mut usual = Repeat::None;
         let mut last: Option<Track> = None;
         let (mut news, mut wish) = (News { sessions: true, ..Default::default() }, None);
         let mut transports = Vec::new();
@@ -396,6 +409,13 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     Some(Cmd::Toggle) => s.TryTogglePlayPauseAsync().map(|_| ()),
                     Some(Cmd::Next) => s.TrySkipNextAsync().map(|_| ()),
                     Some(Cmd::Prev) => s.TrySkipPreviousAsync().map(|_| ()),
+                    Some(Cmd::Repeat(on)) => {
+                        let now = repeats(s);
+                        if now != Repeat::Track {
+                            usual = now;
+                        }
+                        s.TryChangeAutoRepeatModeAsync(if on { Repeat::Track } else { usual }).map(|_| ())
+                    }
                     Some(Cmd::Seek(t)) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
                     _ => Ok(()),
                 };

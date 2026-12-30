@@ -1,7 +1,7 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, single, span, ui_color};
+use crate::glass::{fade, go, put, scale as scale_to, single, span, ui_color};
 use crate::painter::TextStyle;
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -292,6 +292,139 @@ impl Verse {
             fade(&new.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
         }
         self.line = Some(new);
+        Ok(())
+    }
+}
+
+/// One line of a `Chorus`: who it is, where it is, and how it looks there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sung {
+    pub id: isize,
+    pub r: Rect,
+    pub text: String,
+    pub style: TextStyle,
+}
+/// One line on its way. The holder has the place of its middle and its size, and goes on from wherever it is; in it are the
+/// words, painted once for each size they have had.
+struct Row {
+    holder: ContainerVisual,
+    /// The size of the letters while the holder is not scaled.
+    base: f32,
+    words: Layer,
+    /// What gives way to these words, and until when.
+    old: Vec<(Layer, Instant)>,
+}
+impl Row {
+    fn new(gfx: &Rc<Gfx>, k: f32, s: &Sung, rtl: bool) -> Result<Row> {
+        let holder = gfx.compositor.CreateContainerVisual()?;
+        let words = Self::paint(gfx, k, s, rtl, s.style.size)?;
+        holder.Children()?.InsertAtTop(&words.visual)?;
+        Ok(Row { holder, base: s.style.size, words, old: vec![] })
+    }
+    /// The words around the middle of the holder.
+    fn paint(gfx: &Rc<Gfx>, k: f32, s: &Sung, rtl: bool, base: f32) -> Result<Layer> {
+        let l = gfx.layer()?;
+        l.paint(s.r.w, s.r.h, k, |p| {
+            p.mirror(rtl);
+            p.text(&s.text, p.area(), s.style)
+        })?;
+        let (w, h) = ((s.r.w * k).ceil(), (s.r.h * k).ceil());
+        l.visual.SetCenterPoint(Vector3 { X: w / 2.0, Y: h / 2.0, Z: 0.0 })?;
+        l.visual.SetOffset(v3(-w / 2.0, -h / 2.0))?;
+        scale_to(&l.visual, None, base / s.style.size, None, Duration::ZERO)?;
+        Ok(l)
+    }
+}
+/// Lines of a song on their way up. Each keeps its number, so it moves to its next place and grows or shrinks to
+/// the size it has there.
+pub struct Chorus {
+    pub visual: ContainerVisual,
+    scale: f32,
+    lines: Vec<(Sung, Row)>,
+    /// Those on their way out, and when they are gone.
+    gone: Vec<(Sung, Row, Instant)>,
+}
+impl Chorus {
+    pub fn new(gfx: &Gfx) -> Result<Chorus> {
+        let visual = gfx.compositor.CreateContainerVisual()?;
+        visual.SetClip(&gfx.compositor.CreateInsetClip()?)?;
+        Ok(Chorus { visual, scale: 0.0, lines: vec![], gone: vec![] })
+    }
+    /// How many lines there are, and how many on their way out.
+    pub fn count(&self) -> (usize, usize) {
+        (self.lines.len(), self.gone.len())
+    }
+    /// `area` is where they can be seen; they are laid out in the units of the page, as that is. `on` and `time`: as for `Verse`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show(&mut self, gfx: &Rc<Gfx>, scale: f32, area: Rect, all: &[Sung], rtl: bool, on: Option<Spring>, time: Duration) -> Result<()> {
+        // The middle of a line, so that it lies on whole pixels.
+        let middle = |r: Rect| (((r.x - area.x) * scale).round() + (r.w * scale).ceil() / 2.0, ((r.y - area.y) * scale).round() + (r.h * scale).ceil() / 2.0);
+        self.visual.SetOffset(v3((area.x * scale).round(), (area.y * scale).round()))?;
+        self.visual.SetSize(v2((area.w * scale).ceil(), (area.h * scale).ceil()))?;
+        let kids = self.visual.Children()?;
+        if self.scale != scale || self.lines.iter().any(|l| l.1.words.stale()) {
+            // Nothing of what is there can be used.
+            kids.RemoveAll()?;
+            (self.lines, self.gone, self.scale) = (vec![], vec![], scale);
+        }
+        if self.lines.iter().map(|l| &l.0).eq(all) {
+            return Ok(());
+        }
+        let now = Instant::now();
+        for (_, row, _) in self.gone.extract_if(.., |g| g.2 <= now) {
+            kids.Remove(&row.holder)?;
+        }
+        let moves = on.filter(|_| !self.lines.is_empty());
+        let time = if moves.is_some() { time } else { Duration::ZERO };
+        let mut old = std::mem::take(&mut self.lines);
+        let newest = old.iter().map(|l| l.0.id).max().unwrap_or(isize::MIN);
+        let oldest = all.iter().map(|l| l.id).min().unwrap_or(isize::MAX);
+        for s in all {
+            let (x, y) = middle(s.r);
+            // It may be on its way out and wanted again.
+            let known = match old.iter().position(|o| o.0.id == s.id) {
+                Some(i) => Some(old.remove(i)),
+                None => self.gone.iter().position(|g| g.0.id == s.id).map(|i| self.gone.remove(i)).map(|(o, row, _)| (o, row)),
+            };
+            let row = match known {
+                Some((was, mut row)) => {
+                    if (&was.text, was.style, was.r.w, was.r.h) != (&s.text, s.style, s.r.w, s.r.h) {
+                        let inner = row.holder.Children()?;
+                        for (l, _) in row.old.extract_if(.., |o| o.1 <= now) {
+                            inner.Remove(&l.visual)?;
+                        }
+                        // The same words in both sizes, one over the other all the way, so it is one line that grows.
+                        let words = Row::paint(gfx, scale, s, rtl, row.base)?;
+                        inner.InsertAtTop(&words.visual)?;
+                        fade(&words.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+                        let before = std::mem::replace(&mut row.words, words);
+                        fade(&before.visual, None, 0.0, time, Duration::ZERO)?;
+                        row.old.push((before, now + time));
+                    }
+                    fade(&row.holder, None, 1.0, time, Duration::ZERO)?;
+                    row
+                }
+                None => {
+                    let row = Row::new(gfx, scale, s, rtl)?;
+                    kids.InsertAtTop(&row.holder)?;
+                    // What is still to be sung comes from below, what has been from above.
+                    let far = (s.r.h * scale * 0.7).round() * if s.id > newest { 1.0 } else { -1.0 };
+                    row.holder.SetOffset(v3(x, if moves.is_some() { y + far } else { y }))?;
+                    fade(&row.holder, Some(0.0), 1.0, time, Duration::ZERO)?;
+                    row
+                }
+            };
+            go(&row.holder, h!("Offset.X"), None, x, moves, Duration::ZERO)?;
+            go(&row.holder, h!("Offset.Y"), None, y, moves, Duration::ZERO)?;
+            scale_to(&row.holder, None, s.style.size / row.base, moves, Duration::ZERO)?;
+            self.lines.push((s.clone(), row));
+        }
+        for (s, row) in old {
+            let far = (s.r.h * scale * 0.7).round() * if s.id < oldest { -1.0 } else { 1.0 };
+            go(&row.holder, h!("Offset.Y"), None, middle(s.r).1 + far, moves, Duration::ZERO)?;
+            fade(&row.holder, None, 0.0, time, Duration::ZERO)?;
+            self.gone.push((s, row, now + time));
+        }
         Ok(())
     }
 }

@@ -20,6 +20,8 @@ pub enum Under {
     Bar,
     /// An upright bar, where they follow it up and down.
     Column,
+    /// The music, which can also be pushed across the screen.
+    Loose,
     Page,
     /// A list that was still on its way. The finger stops it and presses nothing.
     Moving,
@@ -92,7 +94,7 @@ impl Finger {
                 // The list starts to move from here, without a jump.
                 (self.y, self.at) = (y, now);
                 self.doing = match (self.under, dx.abs() > dy.abs()) {
-                    (Under::Slider | Under::Bar, true) | (Under::Column, false) => Doing::Dragging,
+                    (Under::Loose, _) | (Under::Slider | Under::Bar, true) | (Under::Column, false) => Doing::Dragging,
                     (Under::Slider | Under::Page | Under::Moving, false) => Doing::Scrolling,
                     _ => Doing::Spent,
                 };
@@ -151,6 +153,14 @@ mod tests {
             assert_eq!(f.moved((14.0, 3.0), ms(t, 10)), Step::Take);
             assert_eq!(f.moved((14.0, 80.0), ms(t, 20)), Step::Follow);
             assert_eq!(f.lift(ms(t, 30)), Lift::Drop);
+        }
+    }
+
+    #[test]
+    fn the_music_follows_in_every_direction() {
+        for to in [(14.0, 3.0), (3.0, -14.0), (-2.0, 14.0)] {
+            let t = Instant::now();
+            assert_eq!(Finger::down(Under::Loose, (0.0, 0.0), t).moved(to, ms(t, 10)), Step::Take);
         }
     }
 

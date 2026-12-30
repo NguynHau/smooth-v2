@@ -208,6 +208,11 @@ impl Motion {
     pub fn rise(&self) -> Option<Spring> {
         self.spring(9.0, 1.0)
     }
+    /// The music on its way from one edge of the screen to the other. Over such a distance even a small swing at the end would
+    /// carry it off the screen.
+    pub fn soar(&self) -> Option<Spring> {
+        self.spring(12.0, 0.95)
+    }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)

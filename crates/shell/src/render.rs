@@ -95,6 +95,10 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
         }
+        if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
+            let tint = smooth_core::color::accent(&p.rgba());
+            st.cover = Some((Arc::new(p.clone()), Bitmap::new(p.w, p.h, p.bgra), tint));
+        }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
@@ -126,7 +130,8 @@ pub fn run(args: &[String]) -> Result<()> {
 
 /// Words made up for the picture.
 fn sing(st: &mut State) {
-    let words = ["Lamps along the harbour", "Swaying in the rain", "", "Somebody is humming", "Waiting for a train", "All the windows glowing", "Someone waves goodbye"];
+    let words =
+        ["Lamps along the harbour", "Swaying in the rain", "", "Somebody is humming", "Waiting for a train that nobody has seen for almost a year", "All the windows glowing", "Someone waves goodbye"];
     st.lyrics = Some(words.iter().enumerate().map(|(i, w)| smooth_core::lyrics::Line { at: 70.0 + 6.0 * i as f64, text: w.to_string() }).collect());
     st.cfg.pill.lyrics = true;
     if let Some(t) = &mut st.track {
@@ -197,13 +202,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             return Some(vec![]);
         }
         "home" | "player" => {
-            st.apps.iter_mut().find(|a| a.id == "MSEdge")?.target = r"C:\Apps\msedge.exe".into();
-            st.sound.sessions.push(os::audio::Session { exe: r"C:\Apps\msedge.exe".into(), volume: 0.65, muted: false, playing: true });
             if name == "player" {
                 What::Player
             } else {
                 What::Home
             }
+        }
+        "aloft" | "aloft-lyrics" | "aloft-open" | "aloft-open-plain" | "aloft-open-long" => {
+            pick(st, "player")?;
+            if name.contains("lyrics") || name.contains("open") && !name.contains("plain") {
+                sing(st);
+            }
+            st.mist = st.cover.as_ref().map(|c| Misty::new(c.0.clone(), crate::jobs::haze(&c.0)));
+            st.aloft = Some(Aloft { monitor: 1, open: name.contains("open"), long: name.contains("long") });
+            What::Aloft(name.contains("open"))
         }
         "calendar" => What::Calendar,
         "calendar-wide" => {
@@ -818,7 +830,11 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
         }
-        for (r, t, s) in out.marquee.iter().chain(&out.verse) {
+        let sung = out.chorus.iter().flat_map(|c| &c.1).map(|l| (l.r, l.text.clone(), l.style)).collect::<Vec<_>>();
+        if let Some((x, up, d)) = out.grip {
+            p.arc(x, p.size.1 - up, d - 9.0, 5.0, 0.25, 0.5, st.pal.dim);
+        }
+        for (r, t, s) in out.marquee.iter().chain(&out.verse).chain(&sung) {
             p.mirror(st.rtl);
             p.text(t, if st.rtl { r.mirror(p.size.0) } else { *r }, *s);
             p.mirror(false);
@@ -1050,6 +1066,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
+        repeat: None,
         source: Some(1),
         sources: 3,
     });

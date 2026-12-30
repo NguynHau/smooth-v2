@@ -3,7 +3,7 @@ use crate::state::{Pill, State, What};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Corner, Edge, Island, Zone};
+use smooth_core::config::{Bar, Corner, Edge, Island, Zone};
 use smooth_core::layout::{fit_apps, grow, make_room, rows, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -132,7 +132,7 @@ pub fn anchor(st: &State, monitor: isize, i: Island) -> (f32, f32) {
 }
 /// Whether the pill tells something next to an upright bar that has no place for it at rest.
 fn tells_beside(st: &State, monitor: isize) -> bool {
-    st.cfg.pill.at_rest == AtRest::Nothing && st.pill_rest() == Pill::Idle && st.pill_lies(monitor)
+    st.pill_leaves(monitor) && st.pill_rest() == Pill::Idle && st.pill_lies(monitor)
 }
 /// The pill of an upright bar reaches over the windows as far as it needs to, around its place in the column. So nothing
 /// that it tells moves the others.
@@ -203,6 +203,23 @@ pub fn alone(st: &State, ctx: Ctx, len: f32) -> f32 {
         }
         _ => ((whole - len) / 2.0).round(),
     }
+}
+/// Where the music goes that has left the bar: to the other end of the screen, or up from an upright bar.
+pub fn across(edge: Edge) -> Edge {
+    if edge == Edge::Top {
+        Edge::Bottom
+    } else {
+        Edge::Top
+    }
+}
+/// Its place there: in the middle, and as far from the edge as the bar is from its own.
+pub fn aloft(st: &State, ctx: Ctx, (len, deep): (f32, f32)) -> Rect {
+    across(st.cfg.bar.edge).place((ctx.w, ctx.h), Seat { at: ((ctx.w - len) / 2.0).round(), len, off: st.cfg.bar.distance, deep })
+}
+/// Whether a movement leads away from that edge rather than along it.
+pub fn leads_away(edge: Edge, by: (f32, f32)) -> bool {
+    let ((along, across), way) = (edge.turn(by), edge.turn(edge.inward(1.0)).1);
+    across * way > along.abs()
 }
 /// Keep an open panel where it is although its row has become wider or narrower.
 pub fn hold(st: &State, ctx: Ctx, places: &mut Vec<(Island, Rect)>, i: Island, x: f32) {
@@ -311,6 +328,20 @@ mod tests {
                 assert!((rest.x - island.x).abs() < 0.01 && (rest.y - island.y).abs() < 0.01 && rest.w == island.w && rest.h == island.h, "{i:?} {rest:?} {island:?}");
             }
         }
+    }
+    #[test]
+    fn the_music_is_as_far_from_its_edge_as_the_bar() {
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.distance = 24.0;
+        for (edge, y) in [(Edge::Bottom, 24.0), (Edge::Left, 24.0), (Edge::Top, 1080.0 - 24.0 - 46.0)] {
+            st.cfg.bar.edge = edge;
+            assert_eq!(aloft(&st, ctx, (300.0, 46.0)), rect(810.0, y, 300.0, 46.0));
+        }
+    }
+    #[test]
+    fn a_push_away_from_the_edge_is_not_one_along_it() {
+        assert!(leads_away(Edge::Bottom, (4.0, -9.0)) && !leads_away(Edge::Bottom, (4.0, 9.0)) && !leads_away(Edge::Bottom, (-12.0, -9.0)));
+        assert!(leads_away(Edge::Top, (0.0, 9.0)) && leads_away(Edge::Left, (9.0, 2.0)) && leads_away(Edge::Right, (-9.0, 2.0)));
     }
     #[test]
     fn the_pill_can_rest_in_other_ways() {
@@ -712,7 +743,7 @@ mod tests {
         let sh = shared();
         for edge in [Edge::Left, Edge::Right] {
             let (mut ctx, mut st) = screen(1920.0, 1080.0);
-            (st.cfg.bar.edge, st.cfg.pill.at_rest) = (edge, AtRest::Nothing);
+            (st.cfg.bar.edge, st.cfg.pill.at_rest) = (edge, smooth_core::config::AtRest::Nothing);
             let rest = islands(&st, &sh, &mut ctx, None);
             assert!(rest.iter().all(|i| i.0 != Island::Pill));
             st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));

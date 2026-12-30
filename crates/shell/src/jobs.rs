@@ -48,6 +48,8 @@ pub enum Msg {
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
+    /// A cover, and the blurred picture of it.
+    Mist(Arc<Pixels>, crate::state::Mist),
     /// Recordings of the song with that key; `None` if nobody answered.
     Songs(String, Option<Vec<Song>>),
     Levels([f32; os::audio::BANDS]),
@@ -807,6 +809,23 @@ pub fn wallpaper(link: &Link, screens: Vec<(isize, i32, i32, i32, i32)>, blur: b
         if LOOK.load(SeqCst) == turn {
             link.send(Msg::Wallpaper(small, accent, blurred));
         }
+    });
+}
+
+/// Hardly more than the colours of a cover, to lie behind words, and how bright its darkest and its brightest part is.
+pub fn haze(cover: &Pixels) -> crate::state::Mist {
+    let k = 64.0 / cover.w.max(cover.h).max(1) as f32;
+    let mut p = cover.shrink(((cover.w as f32 * k) as u32).max(1), ((cover.h as f32 * k) as u32).max(1));
+    p.blur(4);
+    let light = |c: &[u8; 4]| (0.114 * c[0] as f32 + 0.587 * c[1] as f32 + 0.299 * c[2] as f32) / 255.0;
+    let range = p.bgra.as_chunks().0.iter().map(light).fold((1.0f32, 0.0f32), |r, l| (r.0.min(l), r.1.max(l)));
+    crate::state::Mist { pixels: p, range }
+}
+pub fn mist(link: &Link, cover: Arc<Pixels>) {
+    let link = link.clone();
+    thread("mist", move || {
+        let p = haze(&cover);
+        link.send(Msg::Mist(cover, p));
     });
 }
 

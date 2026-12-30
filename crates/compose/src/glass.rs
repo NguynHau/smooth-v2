@@ -294,6 +294,11 @@ impl Glass {
         v.StartAnimation(h!("Offset"), &x)
     }
 
+    /// Keep something of the content so far above the lower edge, wherever that is on its way.
+    pub fn hang(&self, v: &impl Interface, x: f32, up: f32) -> Result<()> {
+        v.cast::<Visual>()?.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3({x}, g.h - {up}, 0)")))?)
+    }
+
     fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
         [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
@@ -447,6 +452,12 @@ impl Glass {
         self.visible.set(false);
         self.fade_until.set(Some(Instant::now() + time));
         fade(&self.root, None, 0.0, time, Duration::ZERO)
+    }
+    /// The same for what is to be seen on its way: it goes at the end.
+    pub fn fade_out_late(&self, time: Duration) -> Result<()> {
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + time));
+        fade_late(&self.root, 0.0, time, Duration::ZERO)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

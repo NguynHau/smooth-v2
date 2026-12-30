@@ -4,7 +4,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
+use smooth_compose::parts::{glide, push, soft_edges, Caret, Chorus, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -470,6 +470,8 @@ pub struct Page {
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
+    chorus: Option<Chorus>,
+    grip: Option<Layer>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -506,6 +508,8 @@ impl Page {
             wave: None,
             marquee: None,
             verse: None,
+            chorus: None,
+            grip: None,
             sprites: HashMap::new(),
             gone: vec![],
             turned: false,
@@ -576,6 +580,7 @@ impl Page {
     /// chrome, so the list cross-fades and starts at its top, however alike the two lists are.
     fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect, swap: bool) -> Result<()> {
         let k = cx.scale;
+        let at = views::canvas(cx.st, w, at);
         let p = px(at, k);
         if (p.w, p.h) != (self.size.w, self.size.h) {
             self.size = p;
@@ -587,7 +592,7 @@ impl Page {
             }
         }
         // An island a little different: the new picture is there before the old one goes, so what is in both does not move.
-        let soft = swap && matches!(w, What::Island(_)) && !cx.motion.content_in().is_zero();
+        let soft = swap && matches!(w, What::Island(_) | What::Aloft(false)) && !cx.motion.content_in().is_zero();
         if soft {
             let new = cx.gfx.layer()?;
             self.root.Children()?.InsertAbove(&new.visual, &self.chrome.visual)?;
@@ -603,6 +608,7 @@ impl Page {
         })?;
         self.out = out;
         self.parts(cx, soft)?;
+        self.grip(cx, glass)?;
         self.sprites(cx)?;
         let (body, day) = (self.body.take(), self.day.take());
         self.body = self.lay(cx, w, body, self.out.body, None, swap)?;
@@ -625,6 +631,26 @@ impl Page {
         fade(&v, None, 0.0, time, time.mul_f32(0.5))?;
         self.gone.push((self.root.clone(), v, Instant::now() + time.mul_f32(1.5)));
         Ok(())
+    }
+
+    /// It hangs on the glass and not on the page: it goes along while that is pulled.
+    fn grip(&mut self, cx: &Cx, glass: &Glass) -> Result<()> {
+        let Some((x, up, d)) = self.out.grip else {
+            if let Some(l) = self.grip.take() {
+                self.drop_part(&l.visual);
+            }
+            return Ok(());
+        };
+        if self.grip.is_none() {
+            let l = cx.gfx.layer()?;
+            self.root.Children()?.InsertAtTop(&l.visual)?;
+            self.grip = Some(l);
+        }
+        let (k, l) = (cx.scale, self.grip.as_ref().unwrap());
+        // Around the same point as the corner, with a little room for its round ends.
+        const END: f32 = 4.0;
+        l.paint(d + END, d + END, k, |p| p.arc(END, END, d - 9.0, 5.0, 0.25, 0.5, cx.st.pal.dim))?;
+        glass.hang(&l.visual, ((x - END) * k).round(), ((up + END) * k).round())
     }
 
     fn parts(&mut self, cx: &Cx, soft: bool) -> Result<()> {
@@ -721,6 +747,22 @@ impl Page {
             None => {
                 if let Some(v) = self.verse.take() {
                     self.part_out(cx, v.2.visual.cast()?, soft)?;
+                }
+            }
+        }
+        match &self.out.chorus {
+            Some((area, lines)) => {
+                if self.chorus.is_none() {
+                    let c = Chorus::new(cx.gfx)?;
+                    kids.InsertAtTop(&c.visual)?;
+                    self.chorus = Some(c);
+                }
+                let (on, time) = cx.motion.verse();
+                self.chorus.as_mut().unwrap().show(cx.gfx, k, *area, lines, cx.st.rtl, on, time)?;
+            }
+            None => {
+                if let Some(c) = self.chorus.take() {
+                    self.drop_part(&c.visual);
                 }
             }
         }
@@ -942,7 +984,8 @@ impl Page {
         for (b, place) in [(&self.body, Place::Body as fn(usize) -> Place), (&self.day, Place::Day)] {
             if let Some(b) = b.as_ref().filter(|b| b.area.contains(x, y)) {
                 let (bx, by) = (x - b.area.x, y - b.area.y + b.scroll);
-                return b.out.spots.iter().rposition(|s| s.r.contains(bx, by)).map(place);
+                // Between the entries of a list it is the panel itself that is meant.
+                return b.out.spots.iter().rposition(|s| s.r.contains(bx, by)).map(place).or_else(|| self.out.spots.iter().position(|s| s.shuts() && s.r.contains(x, y)).map(Place::Chrome));
             }
         }
         self.out.spots.iter().rposition(|s| s.r.contains(x, y)).map(Place::Chrome)
@@ -972,8 +1015,8 @@ impl Page {
     }
     /// All places in reading order: what is above a scrolled part, the part itself, the rest.
     pub fn order(&self) -> Vec<Place> {
-        // Where an island was is for the pointer; keys have Esc.
-        let mut chrome: Vec<usize> = (0..self.out.spots.len()).filter(|i| !matches!(self.out.spots[*i], Spot { act: crate::state::Act::Close, glow: None, .. })).collect();
+        // The empty parts are for the pointer; keys have Esc.
+        let mut chrome: Vec<usize> = (0..self.out.spots.len()).filter(|i| !self.out.spots[*i].shuts()).collect();
         let mut all = vec![];
         for (b, place) in [(&self.body, Place::Body as fn(usize) -> Place), (&self.day, Place::Day)] {
             let Some(b) = b else { continue };
@@ -1229,6 +1272,30 @@ impl Surface {
         self.glass.move_to(to, motion.retreat())?;
         self.glass.fade_out(self.glass.left(Instant::now()))
     }
+    /// Come from there in one piece, with all that is on it.
+    pub fn arrive(&self, cx: &Cx, from: Shape) -> Result<()> {
+        self.glass.show()?;
+        self.glass.move_to(from, None)?;
+        self.fly(cx)
+    }
+    /// Go to its place, however far that is.
+    pub fn fly(&self, cx: &Cx) -> Result<()> {
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.soar())
+    }
+    /// Go there in one piece, and be gone once it has arrived.
+    pub fn depart(&self, motion: Motion, to: Shape) -> Result<()> {
+        if self.what != What::Aloft(false) {
+            self.page.leave(motion.content_out())?;
+        }
+        self.glass.move_to(to, motion.soar())?;
+        self.glass.fade_out_late(self.glass.left(Instant::now()))
+    }
+    /// Follow the pointer to that height, without painting anything. `up`: it is the lower edge that stays.
+    pub fn pull(&self, cx: &Cx, h: f32, up: bool) -> Result<()> {
+        let r = self.rect;
+        let y = if up { r.bottom() - h } else { r.y };
+        self.glass.move_to(self.shape(cx, Rect { y, h, ..r }), cx.motion.follow())
+    }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what, cx.ctx.monitor);
@@ -1240,7 +1307,8 @@ impl Surface {
             change = views::Change::Page;
         }
         self.what = what.clone();
-        let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
+        let all = px(views::canvas(cx.st, what, r), cx.scale);
+        let sized = (all.w, all.h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
             // The chrome is painted again where it stands; only the list cross-fades.
             self.key = key;
@@ -1325,6 +1393,32 @@ fn hover_neighbors(a: Rect, r: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lines_of_a_song_can_turn_around_on_their_way() -> Result<()> {
+        use smooth_compose::parts::Sung;
+        let easel = crate::ui::tests::Easel::new();
+        let area = rect(0.0, 0.0, 300.0, 60.0);
+        // The line now is large, the one after it small.
+        let at = |now: isize| {
+            [(now, 0.0, 17.0), (now + 1, 30.0, 13.5)].map(|(id, y, size)| Sung {
+                id,
+                r: rect(0.0, y, 300.0, 24.0),
+                text: format!("Line {id}"),
+                style: Ui::style(size, 400, Color::WHITE, smooth_compose::Align::Center),
+            })
+        };
+        let (on, long) = (Motion::default().verse().0, Duration::from_secs(600));
+        let mut c = Chorus::new(&easel.gfx)?;
+        for (now, count) in [(0, (2, 0)), (0, (2, 0)), (1, (2, 1)), (0, (2, 1)), (5, (2, 3))] {
+            c.show(&easel.gfx, 1.25, area, &at(now), false, on, long)?;
+            assert_eq!(c.count(), count, "{now}");
+        }
+        // Without movement nothing is left behind, and at another scale everything starts anew.
+        c.show(&easel.gfx, 1.25, area, &at(6), false, None, Duration::ZERO)?;
+        c.show(&easel.gfx, 1.5, area, &at(6), false, on, long)?;
+        assert_eq!(c.count(), (2, 0));
+        Ok(())
+    }
     #[test]
     fn tray_hover_slides_in_both_directions_at_110_dpi() {
         let [a, b, c] = [5.0, 37.0, 69.0].map(|x| px(rect(x, 0.0, 32.0, 32.0), 110.0 / 96.0));

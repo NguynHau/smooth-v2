@@ -67,6 +67,8 @@ pub enum Grab {
     Window,
     /// Pressed beside the switcher, which is gone. Whoever lies there is not to get the release alone.
     Beside,
+    /// The card of the music by its corner: where the pointer was, how high the card, and whether it has moved.
+    Stretch(f32, f32, bool),
     /// The settings, taken where there is nothing to click: where the pointer was, and how far from the middle they were.
     Sheet((f32, f32), (f32, f32)),
 }
@@ -229,6 +231,16 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
+                    (slot, None) if far > ISLAND_DRAG && self.pushed(n, *slot, (x - px, y - py)) => {
+                        let (slot, place, monitor) = (*slot, *place, self.screens[n].m.id);
+                        self.hide_tip();
+                        self.squeeze(n, slot, false);
+                        self.feel(n, slot, place, None);
+                        self.point(n, None);
+                        // The rest of the movement means nothing more.
+                        self.grab = Grab::Beside;
+                        self.send_music((slot != Slot::Aloft).then_some(monitor));
+                    }
                     (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG && !self.st.cfg.bar.locked => {
                         let place = *place;
                         self.hide_tip();
@@ -291,11 +303,55 @@ impl App {
             Grab::Island(i, grip) => self.drag_island(n, *i, at - grip),
             Grab::Window | Grab::Beside => {}
             Grab::Tray => self.drag_tray(),
+            Grab::Stretch(from, was, moved) => {
+                let (from, was, moved) = (*from, *was, *moved);
+                if moved || (y - from).abs() > ISLAND_DRAG {
+                    if !moved {
+                        // Its light belongs to the place where it was.
+                        self.point(n, None);
+                        self.grab = Grab::Stretch(from, was, true);
+                    }
+                    self.stretch(n, was, y - from);
+                }
+            }
             Grab::Sheet(from, was) => {
                 let by = (was.0 + x - from.0, was.1 + y - from.1);
                 self.st.settings_at = self.screens[n].move_settings(&self.st, self.motion, by);
             }
         }
+    }
+
+    /// The card of the music follows the pointer, and has all of its lines as soon as there is room for more than the few.
+    fn stretch(&mut self, n: usize, was: f32, by: f32) {
+        let (short, long) = crate::views::home::aloft_heights(&self.st);
+        let up = crate::layout::across(self.screens[n].edge) == smooth_core::config::Edge::Bottom;
+        let h = (was + if up { -by } else { by }).clamp(short, long);
+        let Some(a) = &mut self.st.aloft else { return };
+        if a.long != (h > (short + long) / 2.0) {
+            a.long ^= true;
+            self.dirty |= topic::VIEW;
+        }
+        self.screens[n].stretch(&self.st, self.motion, Some(h));
+    }
+    /// Let go of it: it goes to the nearer of its two heights. Pressed without a movement it changes to the other one.
+    fn stretched(&mut self, moved: bool) {
+        for s in &mut self.screens {
+            s.stretch(&self.st, self.motion, None);
+        }
+        if let Some(a) = self.st.aloft.as_mut().filter(|_| !moved) {
+            a.long ^= true;
+        }
+        self.dirty |= topic::VIEW;
+    }
+
+    /// Whether that surface shows the music and can be sent across the screen.
+    fn carries_music(&self, n: usize, slot: Slot) -> bool {
+        slot == Slot::Aloft || slot == Slot::Bar(Island::Pill) && self.is_island(n, slot) && self.st.pill(self.screens[n].m.id) == Pill::Media
+    }
+    /// Is it being pushed to the other edge?
+    fn pushed(&self, n: usize, slot: Slot, by: (f32, f32)) -> bool {
+        let edge = self.screens[n].edge;
+        self.carries_music(n, slot) && crate::layout::leads_away(if slot == Slot::Aloft { crate::layout::across(edge) } else { edge }, by)
     }
 
     /// The tray icon on the pointer follows it, and the others make room where it would go.
@@ -746,13 +802,14 @@ impl App {
                 self.slide(s, r, thick, x);
                 Grab::Slide(s.clone(), r, thick)
             }
+            (Act::Stretch, Button::Left) => Grab::Stretch(y, crate::views::home::aloft_height(&self.st), false),
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
                 self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
             _ => {
-                if button == Button::Left && matches!(slot, Slot::Bar(_)) {
+                if button == Button::Left && matches!(slot, Slot::Bar(_) | Slot::Aloft) {
                     self.squeeze(n, slot, true);
                 }
                 self.feel(n, slot, place, Some((x, y)));
@@ -784,7 +841,8 @@ impl App {
     /// The glass gives way a little under the finger.
     fn squeeze(&mut self, n: usize, slot: Slot, down: bool) {
         let on = if down { self.motion.feedback() } else { self.motion.bounce() };
-        let island = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(i)) if *i != Island::Apps);
+        let island =
+            matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(i)) if *i != Island::Apps) || matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Aloft(false)));
         // Letting go always counts, whatever the island has become since.
         if !down || island && !self.motion.reduced {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| s.glass.press(down, on));
@@ -794,7 +852,8 @@ impl App {
     fn release(&mut self, h: isize, button: Button, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         // A fast drag can arrive as a press and a release without an intervening move.
-        if matches!(self.grab, Grab::Window | Grab::Tray | Grab::Start { .. } | Grab::Press { pin: Some(_), button: Button::Left, .. }) {
+        let flicked = matches!(self.grab, Grab::Press { slot, button: Button::Left, .. } if self.carries_music(n, slot));
+        if flicked || matches!(self.grab, Grab::Window | Grab::Tray | Grab::Start { .. } | Grab::Press { pin: Some(_), button: Button::Left, .. }) {
             self.moved(h, sx, sy);
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
@@ -870,6 +929,7 @@ impl App {
             }
             Grab::Window => self.drop_window(),
             Grab::Tray => self.drop_tray(false),
+            Grab::Stretch(_, _, moved) => self.stretched(moved),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -910,6 +970,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Tray => self.drop_tray(true),
+            Grab::Stretch(..) => self.stretched(true),
             Grab::Text(..) | Grab::Sheet(..) | Grab::Scroll(..) | Grab::Rim(..) | Grab::Beside => {}
         }
     }
@@ -1147,7 +1208,7 @@ impl App {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
             return self.next_desk(-steps as isize);
         }
-        if matches!(island, Some(Island::Pill | Island::Status)) {
+        if matches!(island, Some(Island::Pill | Island::Status)) || slot == Slot::Aloft {
             // Fine wheels send many small steps.
             self.turned += turn.delta;
             if keyboard {
@@ -2073,6 +2134,7 @@ impl App {
             let under = match (on, spot) {
                 (Some((slot, _)), _) if self.pull(n, slot, at, Pull::Stop) => Under::Moving,
                 (_, Some((true, _))) => Under::Slider,
+                (Some((slot, _)), _) if self.carries_music(n, slot) => Under::Loose,
                 // Windows only drags out of our windows what a mouse holds.
                 (Some((slot, _)), Some((_, false)) | None) if self.is_island(n, slot) => [Under::Bar, Under::Column][self.screens[n].edge.upright() as usize],
                 _ => Under::Page,

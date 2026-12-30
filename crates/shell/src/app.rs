@@ -57,6 +57,8 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// The song that is to be repeated is about to end.
+    Again,
     Minute,
     Second,
     /// The next second on the clock of the bar.
@@ -345,6 +347,8 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    /// The music has come back to that screen: until then all of the bar is there, so that it lands in its place.
+    landed: Option<(isize, Instant)>,
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -535,6 +539,7 @@ impl App {
             covered: vec![],
             reached: vec![],
             revealed: None,
+            landed: None,
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -820,8 +825,6 @@ impl App {
         let mixing = match self.panel() {
             Some(What::Quick(Quick::Sound)) => true,
             Some(What::Quick(Quick::Main)) => self.st.mixer,
-            Some(What::Home) => self.st.cfg.home.media && self.st.track.is_some(),
-            Some(What::Player) => true,
             _ => false,
         };
         if mixing != std::mem::replace(&mut self.mixing, mixing) {
@@ -836,6 +839,10 @@ impl App {
             self.cancel(Tick::Line);
         }
         self.sings = sings;
+        match self.st.begins_again() {
+            Some(s) => self.later(Tick::Again, (s * 1000.0) as u64),
+            None => self.cancel(Tick::Again),
+        }
         if self.st.cfg.bar.zone(Island::Desktops).is_none() && self.st.cfg.bar.scrolling != Scrolling::Desktops {
             self.to.desks = None;
         } else if self.to.desks.is_none() {
@@ -1026,6 +1033,13 @@ impl App {
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek_now(),
             Tick::Line => self.dirty |= topic::MEDIA,
+            Tick::Again => {
+                if let Some(t) = self.st.track.as_mut().filter(|t| t.playing) {
+                    (t.position, t.at) = (0.0, Instant::now());
+                    let _ = self.to.media.send(media::Cmd::Seek(0.0));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Tick::Lyrics => self.ask_lyrics(),
             // Nothing may change between press and release.
             Tick::Keys if !matches!(self.grab, crate::input::Grab::None) => self.after(Tick::Keys, 140),
@@ -1557,17 +1571,25 @@ impl App {
             }
             None => st.cover = None,
         }
+        if let (None, Some(a)) = (&t, &mut st.aloft) {
+            a.open = false;
+        }
         // Whoever points at the pill sees the song, and it is not to jump under the pointer.
-        if let Some(d) = st.song_news(t.as_ref()).filter(|_| st.keys.is_none()) {
+        if let Some(d) = st.song_news(t.as_ref()).filter(|_| st.keys.is_none() && st.aloft.is_none()) {
             st.song_until = Some(Instant::now() + d);
             for s in &self.screens {
                 s.land(Island::Pill, self.motion);
             }
         }
+        // It was about that one song. Between two there may be none for a moment.
+        if t.as_ref().is_some_and(|t| st.again.as_ref().is_some_and(|a| (&a.0, &a.1) != (&t.title, &t.artist))) {
+            st.again = None;
+        }
         st.silent = t.as_ref().filter(|t| !t.playing).map(|_| st.silent.unwrap_or_else(Instant::now));
         st.track = t;
         self.dirty |= topic::MEDIA;
         self.lyrics();
+        self.mist();
         if self.st.track.is_none() && self.panel() == Some(&What::Player) {
             self.close(false);
         }
@@ -1582,12 +1604,19 @@ impl App {
                 self.dirty |= topic::PLAYERS;
             }
             Msg::Track(t) => {
-                if st.between_songs(t.as_ref(), self.shown.panel.is_some() || st.keys.is_some()) {
+                if st.between_songs(t.as_ref(), self.shown.panel.is_some() || st.keys.is_some() || st.aloft.is_some_and(|a| a.open)) {
                     self.next_track = t;
                     self.after(Tick::Song, 350);
                 } else {
                     self.cancel(Tick::Song);
                     self.track(t);
+                }
+            }
+            Msg::Mist(cover, mist) => {
+                // It may be that of the song before.
+                if st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &cover)) {
+                    st.mist = Some(Misty::new(cover, mist));
+                    self.dirty |= topic::MEDIA;
                 }
             }
             Msg::Songs(key, found) => {
@@ -2087,6 +2116,9 @@ impl App {
         self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
         // The one that told may be gone.
         self.st.told_on = None;
+        if let Some(a) = self.st.aloft.as_mut().filter(|a| !self.st.bars.contains(&a.monitor)) {
+            a.monitor = self.st.main;
+        }
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -2190,9 +2222,39 @@ impl App {
         }
         self.lyrics();
     }
+    /// Have the blurred cover ready while the music is across from the bar.
+    fn mist(&mut self) {
+        let Some(c) = self.st.cover.as_ref().filter(|_| self.st.aloft.is_some()) else { return };
+        if self.st.mist.as_ref().is_none_or(|m| !std::sync::Arc::ptr_eq(&m.cover, &c.0)) {
+            jobs::mist(&self.link, c.0.clone());
+        }
+    }
+    /// The music leaves the bar for the other edge of that screen, or comes back.
+    pub fn send_music(&mut self, to: Option<isize>) {
+        let st = &mut self.st;
+        let until = Instant::now() + Duration::from_millis(2500);
+        self.landed = st.aloft.filter(|_| to.is_none()).map(|a| (a.monitor, until));
+        st.aloft = to.map(|monitor| Aloft { monitor, open: false, long: false });
+        st.keys = None;
+        // A bar that is hidden shows where it has gone to.
+        st.song_until = to.is_none().then_some(until);
+        if to.is_none() {
+            st.mist = None;
+        }
+        self.mist();
+        self.dirty |= topic::PILL | topic::MEDIA | topic::VIEW;
+        if to.is_none() {
+            // Before the islands get their places.
+            self.aside();
+        }
+    }
+    /// Whether all of the music can be seen across from the bar.
+    fn aloft_open(&self) -> bool {
+        self.screens.iter().any(|s| s.surface(Slot::Aloft).is_some_and(|f| f.what == What::Aloft(true)))
+    }
     /// Whether a panel with the music card is open.
     pub fn music_card(&self) -> bool {
-        matches!(self.panel(), Some(What::Home | What::Player))
+        matches!(self.panel(), Some(What::Home | What::Player)) || self.aloft_open()
     }
     fn sings(&self) -> bool {
         let read = self.music_card() && self.st.tab == Tab::Lyrics;
@@ -2206,7 +2268,7 @@ impl App {
     }
     /// Can music be seen in the pill of some screen? Next to a game it can, on another one.
     fn sees_music(&self) -> bool {
-        self.visible && self.screens.iter().any(|s| s.side.shows(Island::Pill) && self.st.pill(s.m.id) == Pill::Media)
+        self.visible && self.screens.iter().any(|s| s.side.shows(Island::Pill) && self.st.pill(s.m.id) == Pill::Media || s.surface(Slot::Aloft).is_some())
     }
     /// Whether somebody can see in the pill how far the song is.
     fn progress(&self) -> bool {
@@ -2215,8 +2277,13 @@ impl App {
     /// The screen where the pointer is on music in the pill, and how wide that is. On an upright bar the pill has more to
     /// say than there is room for, whatever it is.
     fn over_music(&self) -> Option<(isize, f32)> {
-        let (win, slot @ Slot::Bar(Island::Pill), _) = self.hover? else { return None };
+        let (win, slot @ (Slot::Bar(Island::Pill) | Slot::Aloft), _) = self.hover? else { return None };
         let s = self.screens.iter().find(|s| s.input == win)?;
+        if slot == Slot::Aloft {
+            // The pill of an upright bar would take them for its own.
+            let f = s.surface(slot).filter(|f| f.what == What::Aloft(false) && self.st.cfg.pill.keys && !s.edge.upright())?;
+            return Some((s.m.id, f.rect.w));
+        }
         let f = s.surface(slot).filter(|f| f.what == What::Island(Island::Pill))?;
         let what = self.st.pill(s.m.id);
         if s.edge.upright() {
@@ -2572,6 +2639,7 @@ impl App {
                 self.after(Tick::Look, 400);
             }
             // As the taskbar of Windows does, until somebody has looked.
+            let landed = !full && self.landed.is_some_and(|(m, until)| m == id && until > Instant::now());
             let called = away && !full && self.st.cfg.bar.on_alert && self.st.alerts(id) && !self.quiet();
             let s = &self.screens[n];
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
@@ -2584,7 +2652,7 @@ impl App {
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
-                used: called || panel == Some(false) && !shot || panel.is_none() && menu,
+                used: called || landed || panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(id, full),
             });
@@ -2606,7 +2674,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now) || st.hint.as_ref().is_some_and(|h| h.until > now);
-        let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
+        let song = st.music().is_some() && st.aloft.is_none() && st.song_until.is_some_and(|t| t > now);
         let typing = st.keyboard_until.is_some_and(|t| t > now);
         let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
         let toast = st.cfg.alerts.card == Corner::Off && st.toast.as_ref().is_some_and(|t| t.until > now);

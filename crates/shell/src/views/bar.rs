@@ -1222,6 +1222,18 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     ui.out.verse = Some((high, line.into(), Ui::style(size, 600, ui.c.text, Align::Center)));
     ui.center(&below, rect(r.x, 24.0, r.w, 15.0), 11.0, 400, ui.c.dim);
 }
+/// The music in a pill of its own, across from the bar. It never says anything else.
+pub fn aloft_size(st: &State, sh: &Shared, ctx: Ctx) -> (f32, f32) {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, y: 0.0, h: PILL_H, down: false };
+    says(&mut f, st, ctx, Pill::Media, 0.0);
+    f.size()
+}
+pub fn aloft(ui: &mut Ui) {
+    let (st, ctx, sh, a) = (ui.st, ui.ctx, ui.p.shared(), ui.p.area());
+    let Some(t) = &st.track else { return };
+    ui.spot(a, &format!("{} – {}", t.title, t.artist), super::radius(st, &What::Aloft(false), (a.w, a.h)), Act::Aloft(true));
+    says(&mut Flow { ui: Some(ui), sh, c: st.pal, x: 0.0, y: 0.0, h: PILL_H, down: false }, st, ctx, Pill::Media, 0.0);
+}
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
     let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {

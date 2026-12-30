@@ -144,6 +144,29 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
+            Act::Aloft(open) => {
+                if let Some(a) = &mut self.st.aloft {
+                    a.open = open;
+                    self.dirty |= topic::VIEW;
+                }
+            }
+            Act::Stretch => {
+                if let Some(a) = &mut self.st.aloft {
+                    a.long ^= true;
+                    self.dirty |= topic::VIEW;
+                }
+            }
+            Act::Again => {
+                let on = self.st.repeats() != Some(true);
+                let Some(t) = &mut self.st.track else { return };
+                self.st.again = (on && t.repeat.is_none()).then(|| (t.title.clone(), t.artist.clone()));
+                if let Some(r) = &mut t.repeat {
+                    // Do not wait for the player to answer.
+                    *r = on;
+                    let _ = self.to.media.send(media::Cmd::Repeat(on));
+                }
+                self.dirty |= topic::MEDIA;
+            }
             // The menu has the keyboard at the moment.
             Act::Keyboard(id) => self.type_with(if self.before != 0 { self.before } else { wins::foreground() }, id),
 

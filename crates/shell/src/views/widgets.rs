@@ -701,7 +701,7 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let keys = area.cut_bottom(TRANSPORT).offset(0.0, -10.0);
         let cmd = |b| Cmd::Preview(p.key, b);
         let toggle = if p.playing { Button::Pause } else { Button::Play };
-        super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)));
+        super::home::transport_keys(ui, 1.0, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)));
     }
     let most = abreast(st, ui.ctx);
     let rows = list.len().div_ceil(most).max(1);
@@ -974,6 +974,7 @@ mod tests {
             can_next: true,
             can_prev: true,
             can_seek: false,
+            repeat: None,
             sources: 1,
             source: None,
         });

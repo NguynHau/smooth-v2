@@ -1,6 +1,7 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
+use smooth_compose::parts::Sung;
 use smooth_compose::reading::starts_rtl;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
@@ -27,6 +28,7 @@ pub mod g {
     pub const PLAY: char = '\u{F5B0}';
     pub const PAUSE: char = '\u{F8AE}';
     pub const NEXT: char = '\u{F8AD}';
+    pub const REPEAT_ONE: char = '\u{E8ED}';
     pub const PREV: char = '\u{F8AC}';
     pub const BELL: char = '\u{EA8F}';
     pub const CALENDAR: char = '\u{E787}';
@@ -145,6 +147,12 @@ pub struct Spot {
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
 }
+impl Spot {
+    /// The empty parts of a panel, which close it; not a button that does.
+    pub fn shuts(&self) -> bool {
+        self.glow.is_none() && matches!(self.act, Act::Close)
+    }
+}
 
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
 #[derive(Clone)]
@@ -250,6 +258,10 @@ pub struct Out {
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// A line that changes now and then, as the words of a song do: each gives way to the next.
     pub verse: Option<(Rect, String, TextStyle)>,
+    /// Lines of a song and where they can be seen; each moves up to the place of the one before it.
+    pub chorus: Option<(Rect, Vec<Sung>)>,
+    /// What the glass is pulled by: its left edge, how far its top is above the lower edge of the glass, its size.
+    pub grip: Option<(f32, f32, f32)>,
     /// What belongs in the middle of the scrolled part.
     pub centre: Option<Rect>,
     /// Text fields: where the text starts, how wide it is, its size.
@@ -266,6 +278,10 @@ impl Out {
         self.pin_cells.iter_mut().chain(&mut self.leaves).chain(&mut self.caret).chain(&mut self.centre).for_each(flip);
         self.body.iter_mut().chain(&mut self.day).chain(&mut self.ring).for_each(|b| flip(&mut b.0));
         self.wave.iter_mut().for_each(|w| flip(&mut w.0));
+        if let Some((a, lines)) = &mut self.chorus {
+            flip(a);
+            lines.iter_mut().for_each(|l| flip(&mut l.r));
+        }
         self.marquee.iter_mut().chain(&mut self.verse).for_each(|t| flip(&mut t.0));
     }
 }
@@ -381,7 +397,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.out.spots.last_mut().unwrap()
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
-        self.p.icon(glyph, r, 15.0, self.c.dim);
+        self.icon_button_of(15.0, r, glyph, label, act)
+    }
+    /// The same with a sign of that size.
+    pub fn icon_button_of(&mut self, size: f32, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
+        self.p.icon(glyph, r, size, self.c.dim);
         let s = self.spot(r, label, r.h / 2.0, act);
         // Without words on it, it says them when pointed at.
         s.tip = Some(label.into());
@@ -441,6 +461,30 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.role = Role::Slider;
         s.glow = None;
         s.value = v;
+        s
+    }
+    /// A pill cut into pieces that fill up one after another, for a slider that is not to outweigh what is around it.
+    /// `r` is all that takes the pointer.
+    pub fn gauge(&mut self, r: Rect, value: f32, label: &str, slide: Slide) -> &mut Spot {
+        const PIECES: usize = 14;
+        const GAP: f32 = 2.0;
+        let v = value.clamp(0.0, 1.0);
+        let pill = r.center(r.w, 4.0);
+        let w = (pill.w - GAP * (PIECES - 1) as f32) / PIECES as f32;
+        let full = pill.w * v;
+        for i in 0..PIECES {
+            let x = i as f32 * (w + GAP);
+            let lit = (full - x).clamp(0.0, w);
+            for (from, w, col) in [(lit, w - lit, self.c.track), (0.0, lit, self.c.text)] {
+                if w > 0.0 {
+                    self.p.clip(rect(pill.x + x + from, pill.y, w, pill.h));
+                    self.p.fill(pill, pill.h / 2.0, col);
+                    self.p.unclip();
+                }
+            }
+        }
+        let s = self.spot(r, label, 0.0, Act::Slide(slide));
+        (s.role, s.glow, s.value) = (Role::Slider, None, v);
         s
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
@@ -654,7 +698,7 @@ pub mod tests {
 
     /// Draws views out of sight, to see what they record.
     pub struct Easel {
-        gfx: Rc<smooth_compose::Gfx>,
+        pub gfx: Rc<smooth_compose::Gfx>,
         _queue: DispatcherQueueController,
     }
     impl Easel {

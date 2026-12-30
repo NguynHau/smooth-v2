@@ -2,6 +2,7 @@
 use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
+use smooth_compose::parts::Sung;
 use smooth_compose::Align;
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::date::{countdown, minutes, part, Date, Part};
@@ -60,7 +61,7 @@ impl Parts {
     fn height(&self, st: &State, weeks: usize) -> f32 {
         let mut y = PAD + 50.0 + 12.0;
         if self.media {
-            y += 116.0 + 10.0;
+            y += MUSIC + 10.0;
         }
         if self.timer {
             y += 52.0 + 10.0;
@@ -113,11 +114,11 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 
 pub fn player_size(st: &State) -> (f32, f32) {
-    (W, PAD * 2.0 + 116.0 + if tab(st) == Some(Tab::Lyrics) { 10.0 + LIST } else { 0.0 })
+    (W, PAD * 2.0 + MUSIC + if tab(st) == Some(Tab::Lyrics) { 10.0 + LIST } else { 0.0 })
 }
 pub fn draw_player(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
-    media(ui, a.cut_top(116.0));
+    media(ui, a.cut_top(MUSIC), false);
     a.cut_top(10.0);
     if tab(ui.st) == Some(Tab::Lyrics) {
         match rows(ui.st, Tab::Lyrics) {
@@ -125,6 +126,139 @@ pub fn draw_player(ui: &mut Ui) {
             n => ui.out.body = Some((a, n as f32 * row_height(Tab::Lyrics))),
         }
     }
+}
+/// How far what is on the music card across from the bar stays from its edges.
+const RIM: f32 = 8.0;
+/// How high a line is in one row and in two, and how high all of them are, with room for the grip: in the short form, then in
+/// the long one. First the line that is sung, then the others.
+const ROWS: [[[f32; 2]; 2]; 2] = [[[27.0, 46.0], [22.0, 38.0]], [[38.0, 58.0], [27.0, 46.0]]];
+const SUNG_H: [f32; 2] = [74.0, 230.0];
+/// In the long form the line that is sung is in the middle, and this is above it and below it.
+const ASIDE: f32 = 74.0;
+/// The size of the letters while a line is sung, and while it is not: in the short form, then in the long one. It never depends
+/// on the words; a long line has two rows.
+const LETTERS: [[f32; 2]; 2] = [[17.0, 13.5], [21.0, 17.0]];
+/// How far the lines stay from the sides: the grip has the corner, and the lines are in the middle.
+const BESIDE: f32 = RIM + 30.0;
+/// How wide the card is, whatever is sung.
+const WIDE: f32 = 560.0;
+/// How high the music is on a panel, and how much larger everything on it is across from the bar, to go with the lines.
+const MUSIC: f32 = 116.0;
+const LARGER: f32 = 1.25;
+/// How high the card is, and how high when it is pulled out. The same without words, when there is nothing to pull out.
+pub fn aloft_heights(st: &State) -> (f32, f32) {
+    let h = RIM * 2.0 + MUSIC * LARGER;
+    if has_words(st) {
+        (h + SUNG_H[0], h + SUNG_H[1])
+    } else {
+        (h, h)
+    }
+}
+fn has_words(st: &State) -> bool {
+    st.lyrics.as_ref().is_some_and(|l| !l.is_empty())
+}
+/// How high it is now, if nobody is pulling.
+pub fn aloft_height(st: &State) -> f32 {
+    let (short, long) = aloft_heights(st);
+    if st.aloft.is_some_and(|a| a.long) {
+        long
+    } else {
+        short
+    }
+}
+pub fn aloft_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (WIDE.min(ctx.w - 48.0), aloft_height(st))
+}
+/// How much black or white it takes over a picture as dark and as bright as that, so that no part of it comes too close to the
+/// colour of the letters.
+fn veil(dark: bool, (darkest, brightest): (f32, f32)) -> f32 {
+    let (far, most) = if dark { (brightest, 0.32) } else { (1.0 - darkest, 0.2) };
+    (1.0 - most / far.max(most)).max(0.3)
+}
+/// The music across from the bar, open, on the blurred picture of the song.
+pub fn aloft(ui: &mut Ui) {
+    let (st, c, all) = (ui.st, ui.c, ui.p.area());
+    let radius = super::radius(st, &What::Aloft(true), (all.w, all.h));
+    let mist = st.mist.as_ref().filter(|m| st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &m.cover)));
+    match mist.filter(|_| c.edge.is_none()) {
+        Some(m) => {
+            ui.p.image(&m.picture, all, radius, 1.0);
+            // Whatever the picture is like, one has to be able to read on it.
+            ui.p.fill(all, radius, if c.dark { Color::BLACK } else { Color::WHITE }.alpha(veil(c.dark, m.range)));
+        }
+        None => ui.wash(all, radius, music_color(st), 0.07),
+    }
+    let tall = aloft_height(st);
+    // A click beside its keys makes it a pill again.
+    ui.spot(rect(0.0, 0.0, all.w, tall), tr("Close"), 0.0, Act::Aloft(false)).glow = None;
+    let mut a = all.inset(RIM, RIM);
+    media(ui, a.cut_top(MUSIC * LARGER), true);
+    let (Some(lines), Some(t), true) = (&st.lyrics, st.music(), has_words(st)) else { return };
+    let long = st.aloft.is_some_and(|a| a.long);
+    let a = a.inset(BESIDE - RIM, 0.0);
+    let (sizes, rows) = (LETTERS[long as usize], ROWS[long as usize]);
+    let (before, after) = if long { (2, 2) } else { (0, 1) };
+    let near = smooth_core::lyrics::around(lines, t.now(), before, after);
+    // Broken where it has to be in its largest letters, so that a line has the same rows wherever it is.
+    let near = near.iter().map(|n| {
+        let text = if n.text.is_empty() { "♪" } else { n.text };
+        let broken = smooth_core::lyrics::in_two(text, a.w, |s| ui.p.measure(s, sizes[0], 600));
+        let h = rows[(n.place != 0) as usize][broken.contains('\n') as usize];
+        (n.place, n.id, text, broken, h)
+    });
+    let near: Vec<_> = near.collect();
+    // Where each line begins. One that has no room left is not there.
+    let mut at = vec![];
+    if long {
+        let middle = rows[0][1];
+        for side in [-1, 1] {
+            let mut room = ASIDE;
+            let mut there: Vec<_> = (1..=2).filter_map(|n| near.iter().find(|l| l.0 == n * side)).collect();
+            there.retain(|l| {
+                let fits = l.4 <= room;
+                room -= if fits { l.4 } else { room };
+                fits
+            });
+            let gap = (ASIDE - there.iter().map(|l| l.4).sum::<f32>()) / 2.0;
+            let mut far = 0.0;
+            for l in there {
+                far += gap;
+                at.push((l.0, if side < 0 { ASIDE - far - l.4 } else { ASIDE + middle + far }));
+                far += l.4;
+            }
+        }
+        at.extend(near.iter().filter(|l| l.0 == 0).map(|l| (0, ASIDE + (middle - l.4) / 2.0)));
+    } else {
+        let mut y = 1.0;
+        for l in near.iter().filter(|l| l.0 >= 0) {
+            if y + l.4 <= SUNG_H[0] - 4.0 {
+                at.push((l.0, y));
+            }
+            y += l.4;
+        }
+    }
+    let mut sung = vec![];
+    for (place, id, text, broken, h) in near {
+        let Some((_, y)) = at.iter().find(|p| p.0 == place) else { continue };
+        let r = rect(a.x, a.y + y, a.w, h);
+        // Drawn out, one can go to any of them.
+        if let Some(l) = usize::try_from(id).ok().and_then(|i| lines.get(i)).filter(|_| long && t.can_seek) {
+            ui.spot(r, text, 10.0, Act::Seek(l.at));
+        }
+        let (size, weight) = (sizes[(place != 0) as usize], if place == 0 { 600 } else { 400 });
+        let color = match place {
+            0 => c.text,
+            1 | -1 => c.dim.alpha(c.dim.a * 0.8),
+            _ => c.dim.alpha(c.dim.a * 0.55),
+        };
+        sung.push(Sung { id, r, text: broken, style: Ui::style(size, weight, color, Align::Center) });
+    }
+    ui.out.chorus = Some((rect(a.x, a.y, a.w, SUNG_H[1] - 6.0), sung));
+    // As far around the corner as the glass is.
+    let d = radius.max(20.0);
+    ui.out.grip = Some((all.w - d, d, d));
+    let hold = ui.fixed(rect(all.w - d - 4.0, tall - d - 4.0, d, d), all);
+    ui.spot(hold, tr("Lyrics"), d / 2.0, Act::Stretch).role = Role::Toggle(long);
 }
 fn no_words(ui: &mut Ui, list: Rect) {
     let st = ui.st;
@@ -141,13 +275,6 @@ pub fn draw(ui: &mut Ui) {
     a.cut_top(12.0);
     let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    if let Some(r) = st.update.newer() {
-        let b = head.cut_right(36.0).center(30.0, 30.0);
-        ui.chosen(b, 15.0, 0.18);
-        ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
-        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
-        head.cut_right(8.0);
-    }
     let time = st.clock(minutes(st.now));
     let w = ui.p.measure(&time, 30.0, 600) + 6.0;
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
@@ -160,7 +287,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&date, rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if parts.media {
-        media(ui, a.cut_top(116.0));
+        media(ui, a.cut_top(MUSIC), false);
         a.cut_top(10.0);
     }
     if parts.timer {
@@ -263,7 +390,8 @@ pub fn player_name(st: &State, source: &str) -> String {
     }
 }
 
-fn media(ui: &mut Ui, r: Rect) {
+/// `aloft`: across from the bar, where the card has a picture behind it and the words below.
+fn media(ui: &mut Ui, r: Rect, aloft: bool) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
@@ -271,77 +399,93 @@ fn media(ui: &mut Ui, r: Rect) {
         Act::App(id) => Act::Playing(id),
         other => other,
     });
-    ui.wash(r, 18.0, tint, 0.07);
-    let mut a = r.inset(12.0, 12.0);
-    let cover = a.cut_left(92.0);
+    if !aloft {
+        ui.wash(r, 18.0, tint, 0.07);
+    }
+    let k = if aloft { LARGER } else { 1.0 };
+    let mut a = r.inset(12.0 * k, 12.0 * k);
+    let cover = a.cut_left(92.0 * k);
     match &st.cover {
-        Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
+        Some(p) => ui.p.image(&p.1, cover, 13.0 * k, 1.0),
         None => {
-            ui.plate(cover, 13.0, c.track);
-            ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0, 44.0));
+            ui.plate(cover, 13.0 * k, c.track);
+            ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0 * k, 44.0 * k));
         }
     }
     if let Some(act) = &open {
-        let s = ui.spot(cover, tr("Open"), 13.0, act.clone());
+        let s = ui.spot(cover, tr("Open"), 13.0 * k, act.clone());
         s.detail = t.title.clone();
     }
-    a.cut_left(14.0);
-    let mut top = a.cut_top(40.0);
+    a.cut_left(14.0 * k);
+    let mut top = a.cut_top(40.0 * k);
+    // The buttons beside the title.
+    let beside = |b: Rect| rect(b.x, b.y - 3.0 * k, 28.0 * k, 28.0 * k);
     if t.sources > 1 {
         use smooth_platform::media::Cmd;
         // With a dot for each, one goes straight to the right one. A long row of them says nothing.
         let dots = if t.sources <= 5 { t.sources } else { 0 };
-        let b = top.cut_right((dots as f32 * 13.0).max(30.0));
-        ui.icon_button(rect(b.cx() - 14.0, b.y - 3.0, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(Cmd::Source(t.source.map_or(0, |i| (i + 1) % t.sources))));
+        let b = top.cut_right((dots as f32 * 13.0).max(30.0) * k);
+        ui.icon_button_of(15.0 * k, beside(rect(b.cx() - 14.0 * k, b.y, 0.0, 0.0)), g::CAST, tr("Another player"), Act::Media(Cmd::Source(t.source.map_or(0, |i| (i + 1) % t.sources))));
         for i in 0..dots {
-            let r = rect(b.cx() + (i as f32 - dots as f32 / 2.0) * 13.0, b.y + 25.0, 13.0, 15.0);
+            let r = rect(b.cx() + (i as f32 - dots as f32 / 2.0) * 13.0 * k, b.y + 25.0 * k, 13.0 * k, 15.0 * k);
             let on = t.source == Some(i);
-            ui.p.circle(r.cx(), r.cy(), if on { 3.0 } else { 2.5 }, if on { c.text } else { c.faint });
+            ui.p.circle(r.cx(), r.cy(), if on { 3.0 } else { 2.5 } * k, if on { c.text } else { c.faint });
             let who = st.players.get(i).filter(|_| st.players.len() == t.sources).map(|p| player_name(st, &p.app));
-            let s = ui.spot(r, who.as_deref().unwrap_or(tr("Another player")), 6.5, Act::Media(Cmd::Source(i)));
+            let s = ui.spot(r, who.as_deref().unwrap_or(tr("Another player")), 6.5 * k, Act::Media(Cmd::Source(i)));
             s.role = Role::Toggle(on);
             s.tip = who;
         }
-        top.cut_right(6.0);
+        top.cut_right(6.0 * k);
     }
-    if has_lyrics(st) {
+    if has_lyrics(st) && !aloft {
         let on = tab(st) == Some(Tab::Lyrics);
-        let b = top.cut_right(34.0);
-        let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
+        let b = beside(top.cut_right(34.0));
         if on {
             ui.p.fill(b, 14.0, tint.alpha(0.3));
         }
         let back = tabs(st).first().copied().unwrap_or_default();
         ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
+    if let Some(on) = st.repeats().filter(|_| aloft) {
+        let b = beside(top.cut_right(34.0 * k));
+        if on {
+            ui.p.fill(b, 14.0 * k, c.text.alpha(0.16));
+        }
+        let s = ui.icon_button_of(15.0 * k, b, g::REPEAT_ONE, tr("Repeat this song"), Act::Again);
+        s.role = Role::Toggle(on);
+        if on {
+            ui.p.icon(g::REPEAT_ONE, b, 15.0 * k, c.text);
+        }
+    }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
-    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
-    if let Some(act) = open {
+    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0 * k), 14.5 * k, 600, c.text);
+    ui.text(artist, rect(top.x, top.y + 20.0 * k, top.w, 18.0 * k), 12.5 * k, 400, c.dim);
+    // There a click on the name is one on the card.
+    if let Some(act) = open.filter(|_| !aloft) {
         let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
         let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);
         let s = ui.spot(hit, tr("Open"), 8.0, act);
         s.detail = t.title.clone();
     }
-    let mut keys = a.cut_bottom(32.0);
+    let mut keys = a.cut_bottom(32.0 * k);
     let now = t.now();
     if t.duration > 0.0 {
         // A song runs from left to right in every language.
         let mut ends = [now, t.duration].map(|s| countdown(s as i64));
-        let w = ui.p.measure(&ends[1], 11.5, 400) + 10.0;
+        let w = ui.p.measure(&ends[1], 11.5 * k, 400) + 10.0 * k;
         if st.rtl {
             ends.reverse();
         }
-        let mut row = rect(a.x, a.y + 3.0, a.w, 14.0);
-        ui.text(&ends[0], row.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&ends[1], row.cut_right(w), 11.5, 400, c.dim);
+        let mut row = rect(a.x, a.y + 3.0 * k, a.w, 14.0 * k);
+        ui.text(&ends[0], row.cut_left(w), 11.5 * k, 400, c.dim);
+        ui.right(&ends[1], row.cut_right(w), 11.5 * k, 400, c.dim);
         let line = row;
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
         ui.p.fill(bar, 2.0, c.track);
         ui.p.fill(ui.fixed(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), bar), 2.0, tint);
         if t.can_seek {
-            ui.p.circle(ui.fixed(rect(bar.x + bar.w * v, bar.y, 0.0, 4.0), bar).x, bar.cy(), 5.0, tint.mix(c.text, 0.3));
+            ui.p.circle(ui.fixed(rect(bar.x + bar.w * v, bar.y, 0.0, 4.0), bar).x, bar.cy(), 5.0 * k, tint.mix(c.text, 0.3));
             let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
             s.role = Role::Slider;
             s.glow = None;
@@ -349,40 +493,25 @@ fn media(ui: &mut Ui, r: Rect) {
         }
     }
     use smooth_platform::media::Cmd;
-    transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
-    keys.cut_left(18.0);
-    loudness(ui, keys, &t.app);
+    transport_keys(ui, k, keys.cut_left(128.0 * k), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+    keys.cut_left(18.0 * k);
+    loudness(ui, k, keys);
+}
+/// The volume of the computer: the same number as in the quick settings and in Windows. `k`: how much larger than usual.
+fn loudness(ui: &mut Ui, k: f32, mut r: Rect) {
+    let st = ui.st;
+    let v = if st.sound.muted { 0.0 } else { st.sound.volume };
+    let icon = ui.icon_button_of(15.0 * k, r.cut_left(28.0 * k).center(28.0 * k, 28.0 * k), super::bar::volume_glyph(st), if st.sound.muted { tr("Unmute") } else { tr("Mute") }, Act::Mute);
+    icon.role = Role::Toggle(st.sound.muted);
+    // No higher than this, however large the rest is: a higher slider counts as one of the thick ones.
+    let spot = ui.gauge(rect(r.x + 4.0, r.y, r.w - 10.0, r.h).center(r.w - 10.0, 24.0), v, tr("Volume"), Slide::Volume);
+    spot.tip = Some(super::bar::percent(v));
 }
 
-/// The volume of the program that plays, not of the computer.
-fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
-    let (st, c) = (ui.st, ui.c);
-    let app = st.apps.iter().find(|a| a.id.eq_ignore_ascii_case(source));
-    let windows = st.wins.iter().flat_map(|w| [w.aumid.as_str(), st.owner.get(&w.hwnd).map_or("", String::as_str)].map(|id| (id, w.exe.as_str())));
-    let programs = windows.chain(app.map(|a| (a.id.as_str(), a.target.as_str())));
-    let mixer = &st.sound.sessions;
-    let found = smooth_core::tasks::media_audio(source, mixer.iter().map(|s| s.exe.as_str()), programs, app.map_or("", |a| a.place.trim_end_matches('\\')));
-    let Some(s) = found.and_then(|exe| mixer.iter().find(|s| s.exe == exe)) else { return };
-    let (name, v) = (player_name(st, source), if s.muted { 0.0 } else { s.volume.clamp(0.0, 1.0) });
-    let icon = ui.icon_button(
-        r.cut_left(28.0).center(28.0, 28.0),
-        if s.muted { g::MUTE } else { super::bar::loud(v) },
-        &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }),
-        Act::MuteApp(s.exe.clone(), !s.muted),
-    );
-    icon.role = Role::Toggle(s.muted);
-    let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
-    let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-    ui.p.fill(bar, 2.0, c.track);
-    ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
-    ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, c.text);
-    let spot = ui.spot(line, &pair(tr("Volume"), &name), 0.0, Act::Slide(Slide::App(s.exe.clone())));
-    (spot.role, spot.glow, spot.value) = (Role::Slider, None, v);
-    spot.tip = Some(format!("{name}{}{}", smooth_core::i18n::comma(), super::bar::percent(v)));
-}
-
+/// `k`: how much larger than usual.
 pub(super) fn transport_keys(
     ui: &mut Ui,
+    k: f32,
     keys: Rect,
     playing: bool,
     prev: Option<smooth_platform::media::Cmd>,
@@ -390,24 +519,24 @@ pub(super) fn transport_keys(
     next: Option<smooth_platform::media::Cmd>,
 ) {
     let c = ui.c;
-    let m = keys.center(128.0, 32.0);
+    let m = keys.center(128.0 * k, 32.0 * k);
     // They point along the song, so they stay in their order.
-    let [p, k, n] = [0.0, 48.0, 96.0].map(|x| ui.fixed(rect(m.x + x, m.y, 32.0, 32.0), m));
+    let [p, t, n] = [0.0, 48.0, 96.0].map(|x| ui.fixed(rect(m.x + x * k, m.y, 32.0 * k, 32.0 * k), m));
     if let Some(cmd) = prev {
-        ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(cmd));
+        ui.icon_button_of(15.0 * k, p, g::PREV, tr("Previous"), Act::Media(cmd));
     }
     if let Some(cmd) = toggle {
-        ui.p.circle(k.cx(), k.cy(), 16.0, c.text);
+        ui.p.circle(t.cx(), t.cy(), 16.0 * k, c.text);
         let ink = match c.edge {
             Some(_) => c.solid,
             None if c.dark => smooth_core::color::rgb(0x111114),
             None => smooth_core::color::Color::WHITE,
         };
-        ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, k, 14.0, ink);
-        ui.spot(k, if playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(cmd));
+        ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, t, 14.0 * k, ink);
+        ui.spot(t, if playing { tr("Pause") } else { tr("Play") }, 16.0 * k, Act::Media(cmd));
     }
     if let Some(cmd) = next {
-        ui.icon_button(n, g::NEXT, tr("Next"), Act::Media(cmd));
+        ui.icon_button_of(15.0 * k, n, g::NEXT, tr("Next"), Act::Media(cmd));
     }
 }
 
@@ -756,6 +885,7 @@ mod tests {
     use super::*;
     use crate::ui::tests::{screen, state, Easel};
     use smooth_core::config::Edge;
+    use smooth_platform::media::Track;
     use smooth_platform::notify::Note;
 
     fn notes(n: u32) -> Vec<Note> {
@@ -764,6 +894,65 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn the_card_and_its_letters_stay_as_large_whatever_is_sung() {
+        let easel = Easel::new();
+        let (sh, ctx) = (&easel.gfx.shared, screen(1080.0));
+        let mut broken = 0;
+        let mut st = state();
+        let words = ["Lamps", "Swaying in the rain", "", "Waiting for a train that nobody has seen for almost a year", "Oh"];
+        st.lyrics = Some(words.iter().zip(1..).map(|(w, i)| smooth_core::lyrics::Line { at: 10.0 * i as f64, text: w.to_string() }).collect());
+        for long in [false, true] {
+            st.aloft = Some(Aloft { monitor: 0, open: true, long });
+            let wide = aloft_size(&st, ctx).0;
+            for position in [0.0, 15.0, 25.0, 35.0, 45.0, 55.0] {
+                st.track = Some(Track { position, ..crate::state::tests::track("player", false) });
+                assert_eq!(aloft_size(&st, ctx).0, WIDE);
+                let out = easel.draw(&st, ctx, (wide, aloft_heights(&st).1), aloft);
+                let lines = &out.chorus.as_ref().unwrap().1;
+                // The volume is a thin line, and is set where one points.
+                assert!(out.spots.iter().any(|s| matches!(s.act, Act::Slide(Slide::Volume)) && s.r.h <= 26.0));
+                let now = st.line().map_or(-1, |i| i as isize);
+                for l in lines {
+                    assert_eq!(l.style.size, LETTERS[long as usize][(l.id != now) as usize]);
+                    assert!(sh.measure(&l.text, l.style.size, l.style.weight, None).0 <= l.r.w, "{}", l.text);
+                    assert!(sh.measure(&l.text, l.style.size, l.style.weight, None).1 <= l.r.h + 0.5, "{}", l.text);
+                    broken += l.text.contains('\n') as usize;
+                    // Only the long form is for choosing, and before the first line there is nothing to go to.
+                    let to = out.spots.iter().rfind(|s| s.r.contains(l.r.cx(), l.r.cy())).map(|s| &s.act);
+                    match to {
+                        Some(Act::Seek(at)) => assert!(long && *at == 10.0 * (l.id + 1) as f64),
+                        other => assert!((!long || l.id < 0) && matches!(other, Some(Act::Aloft(false)))),
+                    }
+                }
+            }
+        }
+        // Nobody can go anywhere in a song that cannot be moved, and no card is wider than the screen.
+        st.track.as_mut().unwrap().can_seek = false;
+        let out = easel.draw(&st, ctx, (800.0, aloft_heights(&st).1), aloft);
+        assert!(!out.spots.iter().any(|s| matches!(s.act, Act::Seek(_))));
+        assert!(broken > 0);
+        // Two rows everywhere: they stay apart, and within the card.
+        st.lyrics = Some((0..5).map(|i| smooth_core::lyrics::Line { at: 10.0 * i as f64, text: words[3].into() }).collect());
+        for long in [false, true] {
+            st.aloft = Some(Aloft { monitor: 0, open: true, long });
+            st.track = Some(Track { position: 25.0, ..crate::state::tests::track("player", false) });
+            let tall = aloft_height(&st);
+            let mut lines = easel.draw(&st, ctx, (WIDE, tall), aloft).chorus.unwrap().1;
+            lines.sort_by(|a, b| a.r.y.total_cmp(&b.r.y));
+            assert!(lines.iter().any(|l| l.id == 2) && lines.windows(2).all(|l| l[0].r.bottom() <= l[1].r.y + 0.01));
+            assert!(lines.last().unwrap().r.bottom() <= tall);
+        }
+        assert_eq!(aloft_size(&st, Ctx { w: 600.0, ..ctx }).0, 552.0);
+    }
+    #[test]
+    fn letters_stand_out_on_every_cover() {
+        for l in [0.0f32, 0.2, 0.5, 0.8, 1.0] {
+            let on = |dark| (veil(dark, (l, l)), l * (1.0 - veil(dark, (l, l))));
+            assert!(on(true).1 <= 0.321 && on(false).0 + on(false).1 >= 0.799, "{l}");
+        }
+        assert_eq!(veil(true, (0.1, 0.2)), 0.3);
+    }
     #[test]
     fn many_notifications_do_not_push_the_button_to_clear_them_out_of_sight() {
         let easel = Easel::new();
@@ -869,6 +1058,7 @@ mod tests {
             can_next: false,
             can_prev: false,
             can_seek: false,
+            repeat: None,
             source: Some(0),
             sources: 1,
         });

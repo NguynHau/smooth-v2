@@ -213,6 +213,8 @@ pub enum Slot {
     Sheet,
     Pop,
     Bar(Island),
+    /// The music across from the bar.
+    Aloft,
 }
 
 /// How often to ask again for the same strip. Explorer may have its reasons, and asking moves maximised windows.
@@ -246,7 +248,8 @@ pub struct Overlay {
     pub filled: bool,
     /// The thin line where a hidden bar is, and its colour.
     line: Option<(Frame, Color)>,
-    /// The islands, and what opens above them.
+    /// What is below the islands, they themselves, and what opens above them.
+    loft: ContainerVisual,
     bars: ContainerVisual,
     panels: ContainerVisual,
     touch: Touch,
@@ -266,6 +269,11 @@ pub struct Overlay {
     menu: Option<Surface>,
     note: Option<Surface>,
     tip: Option<Surface>,
+    aloft: Option<Surface>,
+    /// The music belongs across from the bar, whether it can be seen there now or not.
+    sent: bool,
+    /// How high the card of the music is while somebody pulls at it.
+    pulled: Option<f32>,
     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
@@ -318,12 +326,13 @@ impl Overlay {
         let desk = c.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&desk)?;
         pin(&desk, edge, m)?;
-        let (bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        let (loft, bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let touch = Touch::new(gfx, edge.turn((620.0 * scale, 150.0 * scale)), Self::glow(st))?;
         let feeler = c.CreateSpriteVisual()?;
         feeler.SetSize(Vector2 { X: 1.0, Y: 1.0 })?;
         desk.Children()?.InsertAtTop(&feeler)?;
         desk.Children()?.InsertAtTop(&touch.visual)?;
+        desk.Children()?.InsertAtTop(&loft)?;
         desk.Children()?.InsertAtTop(&bars)?;
         desk.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
@@ -342,6 +351,7 @@ impl Overlay {
             band: None,
             line: None,
             filled: false,
+            loft,
             bars,
             panels,
             touch,
@@ -360,6 +370,9 @@ impl Overlay {
             menu: None,
             note: None,
             tip: None,
+            aloft: None,
+            sent: false,
+            pulled: None,
             cargo: None,
             target: None,
             leaving: vec![],
@@ -453,7 +466,7 @@ impl Overlay {
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.note, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.note, &mut self.tip, &mut self.aloft, &mut self.cargo].into_iter().flatten()) {
             // As in `refresh`, one that fails does not keep the others from it.
             done = done.and(s.redo(&cx, &self.style));
         }
@@ -643,6 +656,7 @@ impl Overlay {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
+        let pill_was = self.island(Island::Pill);
         let unseen = std::mem::take(&mut self.unseen);
 
         // One island that cannot be painted must not take the others with it: each one stays known, or it could never be
@@ -738,6 +752,7 @@ impl Overlay {
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
+        note(self.music(st, motion, dirty, pill_was));
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
@@ -859,6 +874,86 @@ impl Overlay {
         failed
     }
 
+    /// The music across from the bar. `pill`: where it was on the bar a moment ago.
+    fn music(&mut self, st: &State, motion: Motion, dirty: u32, pill: Option<Rect>) -> Result<()> {
+        let sent = st.aloft.is_some_and(|a| a.monitor == self.m.id);
+        // Otherwise it only stops for a while, or something is full screen.
+        let moves = std::mem::replace(&mut self.sent, sent) != sent;
+        let want = st.aloft_on(self.m.id).filter(|_| !self.kept_off).map(What::Aloft);
+        let k = self.scale;
+        let shape = |r: Rect| Shape { rect: px(r, k), radius: views::radius(st, &What::Island(Island::Pill), (r.w, r.h)) * k };
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: k, lens: &self.lens };
+        // The card grows downwards from what is on it, whichever edge it is at.
+        let across = layout::across(self.edge);
+        let anchor = |w: &What| if *w == What::Aloft(true) { (0.5, 0.0) } else { across.anchor() };
+        if want != Some(What::Aloft(true)) {
+            self.pulled = None;
+        }
+        let place = |w: &What| layout::aloft(st, cx.ctx, views::size(st, &cx.gfx.shared, cx.ctx, w));
+        match (self.aloft.as_mut(), want) {
+            (Some(s), Some(what)) => {
+                let r = place(&what);
+                let shrinks = r.w <= s.rect.w && r.h <= s.rect.h;
+                // As a pill it keeps it: what goes is tied to it by more length than can be seen.
+                if what == What::Aloft(true) {
+                    s.glass.set_anchor(0.5, 0.0)?;
+                }
+                let done = s.update(&cx, &what, r, dirty, if shrinks { motion.retreat() } else { motion.panel() });
+                match self.pulled {
+                    Some(h) => done.and(s.pull(&cx, h, across == Edge::Bottom)),
+                    None => done,
+                }
+            }
+            (None, Some(what)) => {
+                let r = place(&what);
+                let done = if let Some(i) = self.leaving.iter().position(|(s, _)| matches!(s.what, What::Aloft(_)) && s.glass.leaving()) {
+                    // On its way back already: it turns around.
+                    let mut s = self.leaving.remove(i).0;
+                    let done = s.update(&cx, &what, r, views::topic::ALL, motion.soar()).and_then(|_| s.unfold(&cx, None)).and_then(|_| s.fly(&cx)).and_then(|_| s.glass.show());
+                    self.aloft = Some(s);
+                    done
+                } else {
+                    let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &what, r, anchor(&what))?;
+                    self.loft.Children()?.InsertAtTop(&s.glass.root)?;
+                    let done = match pill.filter(|_| moves) {
+                        Some(from) => s.arrive(&cx, shape(from)),
+                        None => s.glass.pop_in(px(r, k).center_point(), motion.popover()),
+                    };
+                    self.aloft = Some(s);
+                    done
+                };
+                if self.side == Side::Gone && self.out {
+                    // The bar stays away, but the window that draws is needed. It goes once the music has.
+                    self.wake();
+                    self.hide_at = Some(Instant::now());
+                }
+                done
+            }
+            (Some(_), None) => {
+                let s = self.aloft.take().unwrap();
+                let done = match self.island(Island::Pill).filter(|_| moves) {
+                    Some(to) => s.depart(motion, shape(to)),
+                    None => s.glass.pop_out(motion.popover()),
+                };
+                self.leaving.push((s, None));
+                done
+            }
+            (None, None) => Ok(()),
+        }
+    }
+    /// Pull the card of the music to that height; `None` lets it go to where it belongs with the next refresh.
+    pub fn stretch(&mut self, st: &State, motion: Motion, h: Option<f32>) {
+        self.pulled = h;
+        let up = layout::across(self.edge) == Edge::Bottom;
+        if let Some(h) = h {
+            let _ = self.with(st, motion, Slot::Aloft, |cx, s| s.pull(cx, h, up));
+        }
+    }
+    /// The music can be seen across from the bar, or is on its way.
+    fn plays_aloft(&self) -> bool {
+        self.aloft.is_some() || self.leaving.iter().any(|(s, _)| matches!(s.what, What::Aloft(_)))
+    }
+
     /// Take the settings along with the pointer, without a spring. Returns how far from the middle they are now.
     pub fn move_settings(&mut self, st: &State, motion: Motion, by: (f32, f32)) -> (f32, f32) {
         let Some(s) = self.sheet.as_mut().filter(|s| matches!(s.what, What::Settings(_))) else { return by };
@@ -972,7 +1067,7 @@ impl Overlay {
     }
     /// After the screen was off: nothing may be left halfway.
     pub fn settle(&self) {
-        for s in self.bar.iter().map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.note, &self.tip, &self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter().map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.note, &self.tip, &self.aloft, &self.cargo].into_iter().flatten()) {
             let _ = s.glass.settle();
         }
     }
@@ -1044,7 +1139,7 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.note, &self.menu].into_iter().flatten()) {
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.note, &self.menu, &self.aloft].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, &s.what, (s.rect.w, s.rect.h)) * k) as i32));
         }
@@ -1088,7 +1183,7 @@ impl Overlay {
                 out.push(Slot::Bar(*i));
             }
         }
-        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu), (Slot::Note, &mut self.note)] {
+        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu), (Slot::Note, &mut self.note), (Slot::Aloft, &mut self.aloft)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
                     out.push(slot);
@@ -1107,6 +1202,7 @@ impl Overlay {
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
+            Slot::Aloft => self.aloft.as_ref(),
         }
     }
     /// Do something to a surface that may paint.
@@ -1118,6 +1214,7 @@ impl Overlay {
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
+            Slot::Aloft => self.aloft.as_mut(),
         }?;
         Some(f(&cx, surface))
     }
@@ -1150,7 +1247,7 @@ impl Overlay {
         let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
-        slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
+        slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)).chain([Slot::Aloft]));
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
             let below = || {
@@ -1212,12 +1309,12 @@ impl Overlay {
     }
 
     pub fn levels(&self, v: &[f32; 5], time: Duration) {
-        for (_, s) in &self.bar {
+        for s in self.bar.iter().map(|b| &b.1).chain(&self.aloft) {
             s.page.levels(v, time);
         }
     }
     pub fn has_wave(&self) -> bool {
-        self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave())
+        self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave()) || self.aloft.as_ref().is_some_and(|s| s.page.has_wave())
     }
 
     /// Where an island goes to be over the edge of the screen, `pull` pixels to the side. A pill that lies on an upright bar
@@ -1474,7 +1571,7 @@ impl Overlay {
     /// Cover no more of the screen than what is drawn needs. Whoever lets you pick a window, like the Snipping Tool,
     /// takes the topmost one under the pointer, and would find nothing but ours. Returns when to look again.
     fn fit(&mut self, now: Instant) -> Option<Instant> {
-        let open = [&self.pop, &self.sheet, &self.menu, &self.note, &self.tip, &self.cargo].into_iter().any(|s| s.is_some())
+        let open = [&self.pop, &self.sheet, &self.menu, &self.note, &self.tip, &self.aloft, &self.cargo].into_iter().any(|s| s.is_some())
             || self.bar.iter().any(|b| !matches!(b.1.what, What::Island(_)))
             || !self.leaving.is_empty()
             || !self.fading_drags.is_empty()
@@ -1508,7 +1605,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.note, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.note, &mut self.tip, &mut self.aloft, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
         soon(self.band.as_ref().and_then(|b| b.tick(now).ok().flatten()));
@@ -1523,6 +1620,7 @@ impl Overlay {
                 gone |= !matches!(s.what, What::Tip(_));
                 let _ = match c {
                     Some(c) => self.bars.Children().and_then(|k| k.Remove(&c.visual)),
+                    None if matches!(s.what, What::Aloft(_)) => self.loft.Children().and_then(|k| k.Remove(&s.glass.root)),
                     None => self.panels.Children().and_then(|k| k.Remove(&s.glass.root)),
                 };
             }
@@ -1546,7 +1644,7 @@ impl Overlay {
             now < *t
         });
         soon(self.fading_drags.iter().map(|f| f.1).min());
-        if !self.rising {
+        if !self.rising && !self.plays_aloft() {
             if self.hide_at.is_some_and(|t| now >= t) {
                 self.hide_at = None;
                 self.out = true;

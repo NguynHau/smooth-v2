@@ -313,22 +313,6 @@ pub fn media_app(source: &str, apps: &[(&str, &str)]) -> Option<usize> {
     apps.iter().filter(|a| of_source(a)).all(|a| a.1.eq_ignore_ascii_case(apps[first].1)).then_some(first)
 }
 
-/// Which program in the mixer is the one that plays? `apps` are (id, program), `place` the folder of its package. When more
-/// than one could be meant it is none, rather than turning down the wrong one.
-pub fn media_audio<'a>(source: &str, mixer: impl Iterator<Item = &'a str>, apps: impl Iterator<Item = (&'a str, &'a str)> + Clone, place: &str) -> Option<&'a str> {
-    if source.is_empty() {
-        return None;
-    }
-    let same = |s: &str| source.eq_ignore_ascii_case(s);
-    let file = source.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("exe"));
-    let inside = |exe: &str| !place.is_empty() && exe.split_at_checked(place.len()).is_some_and(|(dir, rest)| dir.eq_ignore_ascii_case(place) && rest.starts_with('\\'));
-    let mut all = mixer
-        .filter(|exe| !exe.is_empty())
-        .filter(|exe| same(exe) || file && exe.rsplit('\\').next().is_some_and(same) || apps.clone().any(|(id, program)| same(id) && exe.eq_ignore_ascii_case(program)) || inside(exe));
-    let first = all.next()?;
-    all.next().is_none().then_some(first)
-}
-
 /// Something pinned to the Windows taskbar.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shortcut {
@@ -738,17 +722,6 @@ mod tests {
         assert_eq!(media_app("", &[("a", "")]), None);
         assert_eq!(media_app("Spotify.exe", &[spotify, ("Shortcut", spotify.1)]), Some(0));
         assert_eq!(media_app("Spotify.exe", &[spotify, ("Copy", r"D:\Old\Spotify.exe")]), None);
-    }
-    #[test]
-    fn only_the_volume_of_the_player_itself() {
-        let (player, other) = (r"C:\Apps\Player.exe", r"D:\Tools\Player.exe");
-        let mixer = ["", player, other, r"C:\Apps2\Game.exe"];
-        let apps = [("Music.App", player), ("Browser", other)];
-        let find = |source, place| media_audio(source, mixer.into_iter(), apps.into_iter(), place);
-        assert_eq!((find("music.app", ""), find(other, "")), (Some(player), Some(other)));
-        assert_eq!(find("Store!Music", r"C:\Apps"), Some(player));
-        assert_eq!((find("player.exe", ""), find("", ""), find("Unknown", "")), (None, None, None));
-        assert_eq!(media_audio("PLAYER.EXE", ["", player].into_iter(), apps.into_iter(), ""), Some(player));
     }
     #[test]
     fn the_window_with_the_song_in_its_title() {

@@ -215,6 +215,17 @@ The words of a song (`core/lyrics.rs`) are off until somebody wants them. Then l
 and what it says stays in memory. Only a recording of the same length is taken, or the words would come at the wrong time. A timer waits for the next
 line, and only while it can be seen. All lines share one width in the pill.
 
+Pushed away from its edge, the music leaves the pill and flies to the other side of the screen (`State::aloft`, `Slot::Aloft`). While it is
+there the pill is not on the bar (`State::pill_leaves`), and on its way back all of the bar comes out for it (`App::landed`). It is a
+surface of its own below the islands, so it comes out from behind the pill and goes back there, and it is as far from its edge as the bar is.
+The pill then shows what it would without music. A click opens it to a card on the blurred cover, with the line that is sung and the next one.
+The cover is blurred once per song in another thread. The grip in its corner draws the card out to five lines: the page is painted in its full
+length (`views::canvas`) and only the glass follows the pointer. A line keeps its number while it moves up and grows (`parts::Chorus`). The
+letters have two sizes, one for the line that is sung, and the card is always as wide; a long line has two rows (`lyrics::in_two`). A click on
+one of the five lines goes there. A song is
+repeated by its player, or sent back to the start just before its end if the player cannot do that (`State::begins_again`). While the music is there the showing window covers the whole screen, and it stays when
+the bar hides; something full screen sends both away.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,

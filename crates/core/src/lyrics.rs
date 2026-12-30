@@ -99,10 +99,65 @@ pub fn pick(songs: &[Song], duration: f64) -> Option<&Song> {
 pub fn line_at(lines: &[Line], t: f64) -> Option<usize> {
     lines.partition_point(|l| l.at <= t).checked_sub(1)
 }
+/// One of the lines around the one that is sung.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Near<'a> {
+    /// How many come between: 0 is sung now, 1 next, -1 was the last.
+    pub place: isize,
+    /// The same line keeps its number while it moves up. Before the first one there is -1.
+    pub id: isize,
+    /// Empty only for the one now, while nobody sings.
+    pub text: &'a str,
+}
+/// The line at `t` with so many before and after it. Those without words do not count.
+pub fn around(lines: &[Line], t: f64, before: usize, after: usize) -> Vec<Near<'_>> {
+    let now = line_at(lines, t);
+    let (past, rest) = lines.split_at(now.unwrap_or(0));
+    let skip = now.is_some() as usize;
+    let mut out: Vec<Near> = past.iter().enumerate().rev().filter(|l| !l.1.text.is_empty()).take(before).zip(1..).map(|((i, l), n)| Near { place: -n, id: i as isize, text: &l.text }).collect();
+    out.reverse();
+    out.push(Near { place: 0, id: now.map_or(-1, |i| i as isize), text: now.map_or("", |i| &lines[i].text) });
+    let first = past.len() + skip;
+    out.extend(rest.iter().skip(skip).enumerate().filter(|l| !l.1.text.is_empty()).take(after).zip(1..).map(|((i, l), n)| Near { place: n, id: (first + i) as isize, text: &l.text }));
+    out
+}
+/// A line in two rows about as long as each other if it is wider than `room`: between two words, or anywhere if there is one only.
+pub fn in_two(text: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(text) <= room {
+        return text.into();
+    }
+    let longer = |i: usize| width(text[..i].trim_end()).max(width(text[i..].trim_start()));
+    let best = |at: Vec<usize>| at.into_iter().map(|i| (i, longer(i))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|b| b.0);
+    let words = text.char_indices().filter(|c| c.0 > 0 && c.1.is_whitespace()).map(|c| c.0).collect();
+    match best(words).or_else(|| best(text.char_indices().skip(1).map(|c| c.0).collect())) {
+        Some(i) => format!("{}\n{}", text[..i].trim_end(), text[i..].trim_start()),
+        None => text.into(),
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_long_line_has_two_rows() {
+        let two = |s| in_two(s, 10.0, |s| s.chars().count() as f32);
+        assert_eq!(two("Ngắn thôi"), "Ngắn thôi");
+        assert_eq!(two("Một câu hát khá dài"), "Một câu\nhát khá dài");
+        assert_eq!(two("夜に駆ける夜に駆ける夜に"), "夜に駆ける夜\nに駆ける夜に");
+        assert_eq!(in_two("a", 0.0, |_| 1.0), "a");
+        assert_eq!(two(""), "");
+    }
+    #[test]
+    fn lines_keep_their_number_as_they_move_up() {
+        let l = parse("[00:10.00]One\n[00:20.00]\n[00:30.00]Two\n[00:40.00]Three\n[00:50.00]Four");
+        let at = |t, before, after| around(&l, t, before, after).into_iter().map(|n| (n.place, n.id, n.text)).collect::<Vec<_>>();
+        assert_eq!(at(0.0, 2, 1), [(0, -1, ""), (1, 0, "One")]);
+        assert_eq!(at(12.0, 0, 1), [(0, 0, "One"), (1, 2, "Two")]);
+        assert_eq!(at(22.0, 2, 2), [(-1, 0, "One"), (0, 1, ""), (1, 2, "Two"), (2, 3, "Three")]);
+        assert_eq!(at(41.0, 2, 2), [(-2, 0, "One"), (-1, 2, "Two"), (0, 3, "Three"), (1, 4, "Four")]);
+        assert_eq!(at(55.0, 1, 2), [(-1, 3, "Three"), (0, 4, "Four")]);
+        assert_eq!(around(&[], 5.0, 2, 2), [Near { place: 0, id: -1, text: "" }]);
+    }
     #[test]
     fn reads_lines_in_order() {
         let l = parse("[ar:Somebody]\n[00:12.50] First\n[01:02.00][00:30:25] Again \n[00:20.00]\nno time\n[99] [00:61.0] odd\n[00:01.5");
