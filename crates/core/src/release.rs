@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::fmt;
 
 /// Where releases come from.
-pub const REPO: &str = "NguynHau/Smooth_v2";
+pub const REPO: &str = "NguynHau/smooth-v2";
 /// What this program was made from.
 pub const ORIGIN: &str = "https://github.com/fursonek/smooth";
 /// The file of a release that is the program, for this processor. Older copies know the first name only.
@@ -157,12 +157,12 @@ mod tests {
 
     fn answer(change: impl Fn(&mut Value)) -> Option<Release> {
         let mut v = serde_json::json!({
-            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/NguynHau/Smooth_v2/releases/tag/v0.3.0",
+            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/NguynHau/smooth-v2/releases/tag/v0.3.0",
             "body": "## New\r\n\r\n- **Updates** from the [program](https://x.y/z) itself,\r\n  with `notes`\r\n* Second\r\n\r\nThanks!\r\n",
             "assets": [{
                 "name": FILE, "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
-                "url": "https://api.github.com/repos/NguynHau/Smooth_v2/releases/assets/1",
-                "browser_download_url": "https://github.com/NguynHau/Smooth_v2/releases/download/v0.3.0/smooth.exe",
+                "url": "https://api.github.com/repos/NguynHau/smooth-v2/releases/assets/1",
+                "browser_download_url": "https://github.com/NguynHau/smooth-v2/releases/download/v0.3.0/smooth.exe",
             }],
         });
         change(&mut v);
@@ -207,8 +207,8 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["digest"] = Value::Null), None);
         assert_eq!(answer(|v| v["assets"][0]["digest"] = "sha256:12".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/NguynHau/Smooth_v2-shell/releases/download/v0.3.0/smooth.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/NguynHau/Smooth_v2/releases/download/v0.3.0/smooth.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/NguynHau/smooth-v2-shell/releases/download/v0.3.0/smooth.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/NguynHau/smooth-v2/releases/download/v0.3.0/smooth.exe".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]

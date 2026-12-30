@@ -70,7 +70,7 @@ Các bề mặt khác trong cùng hàm cũng giữ số gốc để cả app đ�
 - Smooth thật (`C:\Users\ASUS\Downloads\smooth.exe`) là bản dùng hằng ngày: không ghi đè, không sửa cài đặt và dữ liệu của nó.
 - Chỉ tắt Smooth thật khi người dùng đồng ý, và mở lại khi thử xong.
 - Bản dev nằm mép trên, dữ liệu riêng ở `target\smooth-home`.
-- Không bấm cập nhật trong bản dev: bản phát hành trên `NguynHau/Smooth_v2` sẽ thay file exe vừa build.
+- Không bấm cập nhật trong bản dev: bản phát hành trên `NguynHau/smooth-v2` sẽ thay file exe vừa build.
 
 ## 6. Có preview trước khi duyệt
 

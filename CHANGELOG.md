@@ -3,6 +3,19 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.1
+
+- Lịch: sự kiện lặp lại hằng ngày, hằng tuần, hằng năm, hằng tháng hoặc hằng năm âm lịch, có thể chọn ngày kết thúc.
+- Lịch xem được cả năm, chuyển qua lại bằng nút Tháng/Năm. Ngày về toán có màu xanh.
+- Sự kiện trong ngày hiện ở Việc cần làm, có nhãn riêng.
+- Hỏi Claude: bật trong cài đặt thì logo Claude nằm ở đầu viên hạn mức AI. Bấm vào, nhập câu hỏi, nhấn Enter để chuyển sang một phiên Claude Code mới.
+- Start: chuột phải Word, Excel, PowerPoint để thấy các file đã mở trong 14 ngày qua.
+- Cài đặt xếp theo từng viên thuốc, chuột phải vào một viên mở đúng trang của nó.
+- Cài đặt nhanh gọn hơn. Wi-Fi và Bluetooth có hình tròn cam khi bật mà chưa kết nối.
+- Ngày trên thanh có thêm kiểu T4 30/12, dùng làm mặc định.
+- Bảng chính cao thêm một chút.
+- Kho mã nguồn đổi tên thành smooth-v2, cập nhật lấy từ địa chỉ mới.
+
 ## 1.0
 
 Bản đầu tiên của Smooth_v2, dựa trên Smooth 0.7.0.

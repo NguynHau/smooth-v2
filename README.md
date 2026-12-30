@@ -5,6 +5,7 @@ Mỗi phần trên thanh là một viên thuốc bằng kính, bấm vào thì p
 
 <p align="center">
 <a href="#số-liệu-nhanh">Số liệu</a> ·
+<a href="#mới-trong-11">Mới trong 1.1</a> ·
 <a href="#tính-năng">Tính năng</a> ·
 <a href="#vì-sao-là-rust">Rust</a> ·
 <a href="#cài-đặt">Cài đặt</a> ·
@@ -18,16 +19,29 @@ Mỗi phần trên thanh là một viên thuốc bằng kính, bấm vào thì p
 
 | Chỉ số | Giá trị |
 |---|---:|
-| Phiên bản | 1.0 |
+| Phiên bản | 1.1 |
 | Kích thước chương trình | 4,1 MB, một file `.exe` |
 | CPU khi rảnh | dưới 0,2% của một nhân |
 | RAM dùng riêng khi rảnh | khoảng 19 MB |
-| Bài kiểm tra tự động | 807 |
+| Bài kiểm tra tự động | 837 |
 | Ngôn ngữ giao diện | 40 |
-| Mã nguồn Rust | khoảng 64.800 dòng |
+| Mã nguồn Rust | khoảng 66.400 dòng |
 
 <sub>CPU và RAM đo ngày 30/12/2026 trên bản 1.0 đã cài: Intel Core i5-12500H, RAM 8 GB, năm lần liên tiếp, mỗi lần 9 giây, cộng cả tiến trình
 canh giữ taskbar. RAM là phần bộ nhớ riêng đang nằm trong RAM; tính cả phần dùng chung với Windows thì khoảng 86 MB. Máy khác, màn hình khác và lúc đang dùng sẽ cho số khác.</sub>
+
+## Mới trong 1.1
+
+| Phần | Thay đổi |
+|---|---|
+| **Lịch** | Sự kiện lặp lại hằng ngày, tuần, năm hoặc theo âm lịch, có ngày kết thúc; xem cả năm; việc trong ngày hiện ở Việc cần làm |
+| **Hỏi Claude** | Bấm logo Claude ở đầu viên hạn mức AI, nhập câu hỏi, <kbd>Enter</kbd> chuyển sang một phiên Claude Code mới (mặc định tắt, cần ứng dụng Claude) |
+| **Start** | Chuột phải Word, Excel, PowerPoint để thấy các file đã mở trong 14 ngày qua |
+| **Cài đặt** | Xếp theo từng viên thuốc; chuột phải vào một viên mở đúng trang của nó |
+| **Cài đặt nhanh** | Gọn hơn; Wi-Fi và Bluetooth có hình tròn cam khi bật mà chưa kết nối |
+| **Ngày trên thanh** | Thêm kiểu `T4 30/12` và dùng làm mặc định |
+
+Danh sách đầy đủ nằm ở [CHANGELOG.md](CHANGELOG.md).
 
 ## Tính năng
 
@@ -36,7 +50,7 @@ canh giữ taskbar. RAM là phần bộ nhớ riêng đang nằm trong RAM; tín
 | **Thanh viên thuốc** | Đặt ở cả bốn cạnh màn hình, tự ẩn, kéo để đổi thứ tự, hiện trên nhiều màn hình |
 | **Viên nhạc** | Bay sang mép đối diện, lời bài hát năm hàng, bấm một câu để nhảy tới đoạn đó, hát lại một bài |
 | **Start và tìm kiếm** | Ứng dụng đã ghim; tìm ứng dụng, tệp, cài đặt, phép tính và web |
-| **Lịch** | Xem cả tháng, ngày âm Việt Nam, ngày lễ, sinh nhật các nhà toán học, sự kiện của bạn |
+| **Lịch** | Xem cả tháng, ngày âm Việt Nam, ngày lễ, sinh nhật các nhà toán học, sự kiện của bạn và sự kiện lặp lại |
 | **Hiệu ứng thần đèn** | Cửa sổ chảy vào và chảy ra khỏi biểu tượng, ở cả bốn cạnh |
 | **Cài đặt nhanh** | Wi-Fi, Bluetooth, âm lượng từng ứng dụng, độ sáng, nguồn điện, ánh sáng đêm |
 | **Lịch sử sao chép** | Văn bản, liên kết, màu, tệp và hình; tìm kiếm, ghim lại |
@@ -59,7 +73,7 @@ canh giữ taskbar. RAM là phần bộ nhớ riêng đang nằm trong RAM; tín
 |:---:|:---:|:---:|
 | ![Bảng cài đặt nhanh](docs/images/cai-dat-nhanh.webp) | ![Bảng lịch có ngày âm](docs/images/lich.webp) | ![Bảng thời tiết](docs/images/thoi-tiet.webp) |
 
-<sub>Hình do chính chương trình vẽ ra bằng dữ liệu mẫu.</sub>
+<sub>Hình do chính chương trình vẽ ra bằng dữ liệu mẫu, ở bản 1.0; vài chi tiết trong bản 1.1 đã khác.</sub>
 
 ## Vì sao là Rust
 
@@ -78,12 +92,12 @@ Rust không tự làm giao diện mượt. Chuyển động được giao cho b�
 
 | Phần | Nhiệm vụ | Số dòng | Bài kiểm tra |
 |---|---|---:|---:|
-| `core` | Cài đặt, logic, ngôn ngữ; không phụ thuộc Windows | 16.063 | 415 |
+| `core` | Cài đặt, logic, ngôn ngữ; không phụ thuộc Windows | 16.486 | 430 |
 | `shapes` | Màu, bảng màu, hình khối | 604 | 14 |
 | `motion` | Chuyển động lò xo | 414 | 10 |
-| `compose` | Kính, chữ, các phần chuyển động nhỏ | 3.028 | 7 |
-| `platform` | Cửa sổ, phím, âm thanh, mạng, taskbar | 13.856 | 177 |
-| `shell` | Chương trình chính và giao diện | 30.814 | 184 |
+| `compose` | Kính, chữ, các phần chuyển động nhỏ | 3.050 | 7 |
+| `platform` | Cửa sổ, phím, âm thanh, mạng, taskbar | 13.982 | 178 |
+| `shell` | Chương trình chính và giao diện | 31.858 | 198 |
 
 Thiết kế chi tiết nằm ở [docs/DESIGN.md](docs/DESIGN.md) (tiếng Anh).
 
@@ -94,11 +108,11 @@ Thiết kế chi tiết nằm ở [docs/DESIGN.md](docs/DESIGN.md) (tiếng Anh)
 | Hệ điều hành | Windows 11 |
 | Để tự build | [Rust](https://rustup.rs) 1.90 trở lên và Visual Studio C++ Build Tools |
 
-Bản dựng sẵn, khi được phát hành, nằm ở trang [Releases](https://github.com/NguynHau/Smooth_v2/releases). Tự build từ mã nguồn:
+Bản dựng sẵn, khi được phát hành, nằm ở trang [Releases](https://github.com/NguynHau/smooth-v2/releases). Tự build từ mã nguồn:
 
 ```powershell
-git clone https://github.com/NguynHau/Smooth_v2.git
-cd Smooth_v2
+git clone https://github.com/NguynHau/smooth-v2.git
+cd smooth-v2
 cargo build --release -p smooth-shell
 .\target\release\smooth.exe --try
 ```
