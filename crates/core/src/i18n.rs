@@ -562,6 +562,13 @@ pub fn day_month(day: crate::date::Date) -> String {
         format!("{d}/{m}")
     }
 }
+/// `December 24` / `24 grudnia`: that without the name of the day.
+pub fn day_and_month(d: crate::date::Date) -> String {
+    let (day, month) = (d.d.to_string(), name(|c| &c.months, (d.m.max(1) as usize - 1) % 12));
+    let day = if d.d == 1 { first_day() } else { &day };
+    let s = current().head().long_date.replace("{weekday}", "").replace("{day}", day).replace("{month}", month);
+    s.trim_matches([' ', ',', '،']).to_string()
+}
 /// The same with the day and the month of another calendar.
 pub fn weekday_and_day(w: usize, day: &str, month: &str) -> String {
     let day = if day == "1" { first_day() } else { day };

@@ -1,5 +1,6 @@
 //! Things the user keeps: to-dos, own events, screen time. Plain JSON files, written atomically.
 use crate::date::Date;
+use crate::repeat::Repeat;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -246,7 +247,13 @@ pub struct Todo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OwnEvent {
     pub title: String,
+    /// The first time, for one that comes again.
     pub start: i64,
+    #[serde(default, skip_serializing_if = "Repeat::never")]
+    pub repeat: Repeat,
+    /// The last day on which it does, if there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Date>,
 }
 
 /// What is still ahead of all that, by when it starts, the next one first. What is kept at midnight lasts all day.

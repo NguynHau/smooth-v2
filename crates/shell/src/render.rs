@@ -18,6 +18,7 @@ use smooth_core::ics::Event;
 use smooth_core::layout::Seat;
 use smooth_core::release::{Note, Release, Version};
 use smooth_core::removal::{Entry, Remove};
+use smooth_core::repeat::Repeat;
 use smooth_core::stash::{Picture, Sort, StashKind};
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::tasks::{Aside, Task};
@@ -220,8 +221,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "calendar" => What::Calendar,
         "calendar-wide" => {
             let day = st.today();
-            let own = |t: &str, d, m| OwnEvent { title: t.into(), start: day.add(d).at(m) };
-            st.own.extend([own("Calculus", 6, 450), own("Algebra", 14, 810), own("Essay", 1, 1439), own("Trip", 9, 0)]);
+            let own = |t: &str, d, m| OwnEvent { title: t.into(), start: day.add(d).at(m), repeat: Default::default(), until: None };
+            st.own.extend([OwnEvent { repeat: Repeat::Week, ..own("Calculus", -8, 450) }, OwnEvent { repeat: Repeat::MoonMonth, ..own("Algebra", 14, 810) }, own("Essay", 1, 1439), own("Trip", 9, 0)]);
             st.wide = true;
             What::Calendar
         }
@@ -501,6 +502,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-adapter" => What::Menu(Menu::Adapter),
         "menu-card" => What::Menu(Menu::Card),
         "menu-bin" => What::Menu(Menu::RecycleBin),
+        "calendar-year" => {
+            let own = |t: &str, d, repeat| OwnEvent { title: t.into(), start: st.today().add(d).at(450), repeat, until: None };
+            st.own.extend([own("Calculus", -60, Repeat::Week), own("Full moon", -13, Repeat::MoonMonth)]);
+            (st.wide, st.year) = (true, true);
+            What::Calendar
+        }
+        "menu-until" | "menu-until-moon" | "menu-until-year" => {
+            let d = st.day;
+            let e = match name {
+                "menu-until" => OwnEvent { title: "Calculus".into(), start: d.at(450), repeat: Repeat::Week, until: Some(d.add(35)) },
+                "menu-until-moon" => OwnEvent { title: "Full moon".into(), start: d.add(-13).at(0), repeat: Repeat::MoonMonth, until: None },
+                _ => OwnEvent { title: "Birthday".into(), start: d.at(0), repeat: Repeat::Year, until: None },
+            };
+            let page = crate::views::until::page(&e, d);
+            What::Menu(Menu::Until(e, page))
+        }
+        "menu-repeat" | "menu-forget" => {
+            let e = OwnEvent { title: "Calculus".into(), start: st.day.at(450), repeat: Repeat::Week, until: None };
+            What::Menu(if name == "menu-repeat" { Menu::Repeat(e) } else { Menu::Forget(e) })
+        }
         "menu-rest" => What::Menu(Menu::AtRest),
         "menu-desktops" => What::Menu(Menu::Desktops),
         "menu-program" => What::Menu(Menu::Program(st.top.get(1)?.clone())),
@@ -1180,7 +1201,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false, link: None };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30), repeat: Default::default(), until: None }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

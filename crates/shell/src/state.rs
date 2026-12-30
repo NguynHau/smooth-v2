@@ -5,7 +5,7 @@ use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
 use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Previews, Profile, Saving, Several, Tool, TrayDrop};
-use smooth_core::date::{countdown, minutes, Date};
+use smooth_core::date::{countdown, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::habits::Habits;
@@ -14,6 +14,7 @@ use smooth_core::ics::Event;
 use smooth_core::jumps::{Group, Jump};
 use smooth_core::lyrics::{self, Line};
 use smooth_core::release::{Release, Version};
+use smooth_core::repeat::{self, Repeat};
 use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
@@ -119,6 +120,11 @@ pub enum Menu {
     /// How much of the limits is on the bar.
     Limits,
     Stash(u64),
+    /// How an event of your own comes again, and the question before all of its times are deleted. The list may look different by then.
+    Repeat(OwnEvent),
+    /// The last day of one that does, with the page that is open.
+    Until(OwnEvent, i32),
+    Forget(OwnEvent),
     /// Whoever sent a notification, or only flashed.
     Sender(String, bool),
     /// A program that may have nothing but its icon in the notification area.
@@ -344,7 +350,14 @@ pub enum Act {
     AddTo(Date),
     /// The calendar of the clock with room for what is planned.
     Wide(bool),
-    EventDelete(usize),
+    /// All twelve months in it, or one.
+    Year(bool),
+    /// The month of that day out of the twelve.
+    MonthOf(Date),
+    /// With all the times it comes again.
+    EventDelete(OwnEvent),
+    EventRepeat(OwnEvent, Repeat),
+    EventUntil(OwnEvent, Option<Date>),
     Field(Field),
     Submit(Field),
     Slide(Slide),
@@ -798,6 +811,8 @@ pub struct State {
     pub month: bool,
     /// The calendar of the clock is the big one.
     pub wide: bool,
+    /// It shows a whole year.
+    pub year: bool,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -999,6 +1014,7 @@ impl State {
             day: Date::of(now),
             month: false,
             wide: false,
+            year: false,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -1537,18 +1553,18 @@ impl State {
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
-        // Without a time they are kept at midnight.
-        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
-        events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
+        let (from, to) = (self.now - 300, self.now + 3600);
+        let own = repeat::between(&self.own, from, to).map(|(start, e)| (start, e.title.as_str()));
+        events.filter(|e| (from..=to).contains(&e.0)).chain(own).min_by_key(|e| e.0)
     }
     /// The address of the video call that starts then, once it is time to go there.
     pub fn call(&self, start: i64) -> Option<&String> {
         self.events.iter().filter(|e| e.start == start && start - self.now <= 600).find_map(|e| e.link.as_ref())
     }
-    /// What there is on one day: events of the calendars, and own ones with their numbers.
-    fn planned(&self, day: Date) -> (impl Iterator<Item = &Event>, impl Iterator<Item = (usize, &OwnEvent)>) {
-        let (a, b) = (day.at(0), day.add(1).at(0));
-        (self.events.iter().filter(move |e| e.start < b && e.end.max(e.start + 1) > a), self.own.iter().enumerate().filter(move |(_, e)| e.start >= a && e.start < b))
+    /// What there is on one day: events of the calendars, and own ones with when they start then and their numbers.
+    fn planned(&self, day: Date) -> (impl Iterator<Item = &Event>, impl Iterator<Item = (i64, usize, &OwnEvent)>) {
+        let (a, b, on) = (day.at(0), day.add(1).at(0), repeat::On::new(day));
+        (self.events.iter().filter(move |e| e.start < b && e.end.max(e.start + 1) > a), self.own.iter().enumerate().filter_map(move |(i, e)| Some((on.start(e)?, i, e))))
     }
     /// How many that are, for the dots under a day. More than `most` are not counted.
     pub fn count(&self, day: Date, most: usize) -> usize {
@@ -1560,12 +1576,15 @@ impl State {
         let (a, b) = (day.at(0), day.add(1).at(0));
         let (events, own) = self.planned(day);
         let mut v: Vec<_> = events.map(|e| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), None, e.link.clone())).collect();
-        v.extend(own.map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i), None)));
+        v.extend(own.map(|(start, i, e)| (start, start, e.title.clone(), String::new(), Some(i), None)));
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
     /// The day so many leaves of the calendar further: months when a `whole` one is open, otherwise weeks.
     pub fn leaf(&self, n: i64, whole: bool) -> Date {
+        if whole && self.wide && self.year {
+            return self.day.add_months(n as i32 * 12);
+        }
         if whole {
             calendars::further(self.day, n, |d| self.dated(d)?.number.parse().ok()).unwrap_or_else(|| self.day.add_months(n as i32))
         } else {
@@ -1861,7 +1880,7 @@ pub mod tests {
         assert!(st.between_songs(None, false) && !st.between_songs(Some(&track("a", true)), false));
         assert!(!st.between_songs(Some(&paused), false), "the song stays in the pill anyway");
         st.now = Date::new(2026, 12, 24).at(14 * 60 + 30);
-        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600 }];
+        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600, repeat: Default::default(), until: None }];
         assert!(st.between_songs(Some(&paused), false));
         assert!(!st.between_songs(Some(&paused), true) && !st.between_songs(Some(&other), false));
     }
@@ -1986,7 +2005,7 @@ pub mod tests {
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
-        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60) }).collect();
+        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60), repeat: Default::default(), until: None }).collect();
         assert_eq!([st.count(d, 3), st.count(d, 9), st.count(d.add(1), 3), st.count(d.add(2), 3)], [3, 6, 1, 0]);
     }
     #[test]
@@ -1997,10 +2016,21 @@ pub mod tests {
         assert_eq!(st.bar_date(DateShows::Day), "Wed 30");
     }
     #[test]
+    fn what_comes_again_is_on_every_one_of_its_days() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let d = Date::new(2026, 12, 30);
+        st.own = vec![OwnEvent { title: "Calculus".into(), start: d.at(450), repeat: Repeat::Week, until: None }];
+        assert_eq!([-7, 0, 3, 7, 70].map(|n| st.count(d.add(n), 9)), [0, 1, 0, 1, 1]);
+        let e = &st.agenda(d.add(7))[0];
+        assert_eq!((e.0, e.1, e.4), (d.add(7).at(450), d.add(7).at(450), Some(0)));
+        st.now = d.add(14).at(420);
+        assert_eq!(st.pill(0), Pill::Next(d.add(14).at(450), "Calculus".into()));
+    }
+    #[test]
     fn the_pill_shows_events_of_your_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        let own = |title: &str, start| OwnEvent { title: title.into(), start, repeat: Default::default(), until: None };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(0), Pill::Next(d.at(15 * 60), "Dentist".into()));

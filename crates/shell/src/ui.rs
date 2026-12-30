@@ -28,6 +28,7 @@ pub mod g {
     pub const PLAY: char = '\u{F5B0}';
     pub const PAUSE: char = '\u{F8AE}';
     pub const NEXT: char = '\u{F8AD}';
+    pub const REPEAT: char = '\u{E8EE}';
     pub const REPEAT_ONE: char = '\u{E8ED}';
     pub const PREV: char = '\u{F8AC}';
     pub const BELL: char = '\u{EA8F}';
@@ -251,6 +252,8 @@ pub struct Out {
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
+    /// A pill with a smaller one in it, which glides to what is chosen. Both lie below what is painted.
+    pub knob: Option<(Rect, Rect)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
     pub thumbs: Vec<(isize, Rect)>,
@@ -278,6 +281,10 @@ impl Out {
         self.pin_cells.iter_mut().chain(&mut self.leaves).chain(&mut self.caret).chain(&mut self.centre).for_each(flip);
         self.body.iter_mut().chain(&mut self.day).chain(&mut self.ring).for_each(|b| flip(&mut b.0));
         self.wave.iter_mut().for_each(|w| flip(&mut w.0));
+        self.knob.iter_mut().for_each(|k| {
+            flip(&mut k.0);
+            flip(&mut k.1);
+        });
         if let Some((a, lines)) = &mut self.chorus {
             flip(a);
             lines.iter_mut().for_each(|l| flip(&mut l.r));
@@ -486,6 +493,25 @@ impl<'a, 'p> Ui<'a, 'p> {
         let s = self.spot(r, label, 0.0, Act::Slide(slide));
         (s.role, s.glow, s.value) = (Role::Slider, None, v);
         s
+    }
+    /// How wide `switch` is with these.
+    pub fn switch_width(&self, items: &[(&str, bool, Act)]) -> f32 {
+        let widest = items.iter().map(|i| self.p.measure(i.0, 13.0, 600)).fold(0.0, f32::max);
+        (widest + 28.0).ceil() * items.len() as f32 + 6.0
+    }
+    /// A pill to choose from, once on a page. The one inside it glides over to what was chosen.
+    pub fn switch(&mut self, r: Rect, items: &[(&str, bool, Act)]) {
+        let c = self.c;
+        if let Some(edge) = c.edge {
+            self.p.stroke(r.inset(0.5, 0.5), r.h / 2.0 - 0.5, 1.0, edge);
+        }
+        for ((label, on, act), cell) in items.iter().zip(r.inset(3.0, 3.0).columns(items.len(), 0.0)) {
+            if *on {
+                self.out.knob = Some((r, cell));
+            }
+            self.center(label, cell, 13.0, 600, if *on { c.on_accent } else { c.dim });
+            self.spot(cell, label, cell.h / 2.0, act.clone()).role = Role::Radio(*on);
+        }
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.plate(r, 12.0, self.c.well);

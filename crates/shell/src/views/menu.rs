@@ -3,12 +3,16 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::calendars;
 use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine};
-use smooth_core::i18n::tr;
+use smooth_core::date::Date;
+use smooth_core::i18n::{day_and_month, pair, tr, weekday};
 use smooth_core::jumps;
 use smooth_core::removal::{self, Remove};
+use smooth_core::repeat::Repeat;
 use smooth_core::start::Tile;
 use smooth_core::stash::StashKind;
+use smooth_core::store::OwnEvent;
 use smooth_core::{rect, Rect};
 use smooth_platform::stats::{may_end, Process};
 use smooth_platform::util;
@@ -43,6 +47,22 @@ pub fn ending(st: &State, p: &Process) -> String {
 /// What can be done with a program from a list of the hungriest: nothing with most of what belongs to Windows.
 pub fn program(p: &Process) -> Option<Act> {
     p.exe.contains('\\').then(|| Act::Open(What::Menu(Menu::Program(p.clone()))))
+}
+/// How an event comes again, with the day that is counted from.
+pub fn repeats(e: &OwnEvent, how: Repeat) -> String {
+    let first = Date::of(e.start);
+    let moon = calendars::vietnamese(first);
+    let how = match how {
+        Repeat::Never => tr("Does not repeat").into(),
+        Repeat::Week => pair(tr("Every week"), weekday(first.weekday())),
+        Repeat::Year => pair(tr("Every year"), day_and_month(first)),
+        Repeat::MoonMonth => pair(tr("Every lunar month"), moon.number),
+        Repeat::MoonYear => pair(tr("Every lunar year"), moon.full),
+    };
+    match e.until {
+        Some(d) => format!("{how}, {}", tr("until {}").replace("{}", &util::short_date(d))),
+        None => how,
+    }
 }
 fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
@@ -140,7 +160,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
-        Menu::Letters => vec![],
+        Menu::Letters | Menu::Until(..) => vec![],
         Menu::StartFolder(id) => {
             vec![i(g::FOLDER, tr("Open folder"), Act::StartTile(smooth_core::start::Tile::Folder(*id))), i(g::EDIT, tr("Rename"), Act::EditFolder(*id)), i(g::APPS, tr("Ungroup"), Act::Ungroup(*id))]
         }
@@ -348,6 +368,17 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::Repeat(e) => {
+            let line = |to: Repeat| i(if e.repeat == to { g::CHECK } else { NONE }, &repeats(&OwnEvent { until: None, ..e.clone() }, to), Act::EventRepeat(e.clone(), to));
+            Repeat::ALL.map(line).into()
+        }
+        Menu::Forget(e) => vec![
+            says(QUESTION, e.title.clone()),
+            says(NOTE, tr("It is deleted on all days").into()),
+            None,
+            bad(g::DELETE, tr("Delete"), Act::EventDelete(e.clone())),
+            i(g::CLOSE, tr("Cancel"), Act::None),
+        ],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

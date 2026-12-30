@@ -10,6 +10,7 @@ pub mod quick;
 pub mod settings;
 pub mod start;
 pub mod switcher;
+pub mod until;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
@@ -146,8 +147,8 @@ pub struct Key {
 pub enum Change {
     /// The same list: paint in place.
     InPlace,
-    /// The same panel, another list in it: the chrome stays, only the list cross-fades. An island has no list: what is
-    /// different on it cross-fades.
+    /// The same panel, another list in it: the chrome stays, only the list cross-fades. An island and the calendar have no
+    /// list: what is different on them cross-fades.
     Content,
     /// Another panel: the whole page cross-fades.
     Page,
@@ -180,7 +181,8 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Note => (st.toast.as_ref().map_or(String::new(), |t| format!("note{}{}", t.note.id, t.note.title)), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
-        What::Calendar => (format!("calendar{}", st.wide), String::new()),
+        // The months and the year share what is around them.
+        What::Calendar => (format!("calendar{}", st.wide), st.year.to_string()),
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
         What::Aloft(open) => (format!("aloft{open}{}", st.track.as_ref().map_or("", |t| t.title.as_str())), if *open { "" } else { beside_the_cover(st, monitor) }.into()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
@@ -251,6 +253,7 @@ fn own_size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Quick(q) => quick::size(st, ctx, *q),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
+        What::Menu(Menu::Until(..)) => until::size(),
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Note => note::size(st, sh),
         What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(640.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
@@ -283,7 +286,9 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
 
 pub fn draw(ui: &mut Ui, w: &What) {
     let ctx = ui.ctx;
-    if *w != What::Shot && crate::overlay::grown_from(ui.st, ctx.monitor, w).is_some() {
+    // The big calendar covers most of the screen, so there is little beside it to click on, also where it floats.
+    let big = *w == What::Calendar && ui.st.wide;
+    if big || *w != What::Shot && crate::overlay::grown_from(ui.st, ctx.monitor, w).is_some() {
         // Where there is nothing else, a click makes the panel an island again. Whatever there is lies on top.
         ui.spot(ui.area, smooth_core::i18n::tr("Close"), 0.0, Act::Close).glow = None;
     }
@@ -322,6 +327,7 @@ fn view(ui: &mut Ui, w: &What) {
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
+        What::Menu(Menu::Until(e, page)) => until::draw(ui, e, *page),
         What::Menu(m) => menu::draw(ui, m),
         What::Note => note::draw(ui),
         What::Tip(t) => {

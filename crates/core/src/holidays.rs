@@ -10,8 +10,9 @@ pub struct Holiday {
     who: Option<&'static str>,
 }
 impl Holiday {
-    pub fn birthday(&self) -> bool {
-        self.who.is_some()
+    /// A day of mathematics, or the birthday of one who did it.
+    pub fn maths(&self) -> bool {
+        self.who.is_some() || MATHS.iter().any(|d| d.2 == self.name)
     }
     pub fn name(&self) -> String {
         match self.who {
@@ -150,6 +151,12 @@ mod tests {
         }
         assert_eq!(names(2026, 5, 10), ["Mother's Day"]);
         assert_eq!(names(2026, 6, 21), ["Father's Day"]);
+    }
+    #[test]
+    fn knows_the_days_of_mathematics() {
+        let maths = |m, d| on(Date::new(2027, m, d)).iter().map(Holiday::maths).collect::<Vec<_>>();
+        assert!(MATHS.iter().chain(&BORN).all(|d| maths(d.0, d.1).contains(&true)));
+        assert_eq!((maths(3, 14), maths(4, 30), maths(5, 19)), (vec![true], vec![false, true], vec![false]));
     }
     #[test]
     fn several_on_one_day() {

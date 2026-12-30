@@ -2886,7 +2886,7 @@ impl App {
                     self.st.tab = Tab::Stash;
                 }
                 self.st.day = self.st.today();
-                self.st.wide = false;
+                (self.st.wide, self.st.year) = (false, false);
                 self.st.unfolded = None;
                 self.st.now = util::local_now();
             }
@@ -3536,8 +3536,7 @@ impl App {
             return;
         }
         let events = st.events.iter().filter(|e| !e.all_day).map(|e| (e.start, &e.title, e.place.as_str(), &e.link));
-        // Without a time they are kept at midnight.
-        let own = st.own.iter().filter(|e| smooth_core::date::minutes(e.start) != 0).map(|e| (e.start, &e.title, "", &None));
+        let own = smooth_core::repeat::between(&st.own, st.now - 300, st.now + before).map(|(start, e)| (start, &e.title, "", &None));
         let due = events.chain(own).filter(|e| smooth_core::date::soon(e.0, before, last, st.now)).min_by_key(|e| e.0);
         let Some((title, link, when)) = due.map(|(start, title, place, link)| (title.clone(), link.clone(), [&st.clock(smooth_core::date::minutes(start)), place].join("  "))) else { return };
         let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK) };

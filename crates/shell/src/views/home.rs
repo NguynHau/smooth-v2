@@ -765,10 +765,10 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
                 ui.p.stroke(q, 12.0, 1.5, c.accent);
             }
             let special = holidays::on(d);
-            let col = match special.first() {
+            let col = match number_color(&c, &special) {
                 _ if on => c.on_accent,
                 _ if whole && !(0..len).contains(&(d.days() - from.days())) => c.faint,
-                Some(h) => day_color(&c, h),
+                Some(col) => col,
                 None => c.text,
             };
             let mut number = rect(q.x, q.y - 1.0, q.w, q.h - 4.0);
@@ -817,11 +817,11 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
 }
 
-/// Holidays are orange and birthdays blue, whatever the accent is. A contrast theme has colours of its own.
+/// Holidays are orange and the days of mathematics blue, whatever the accent is. A contrast theme has colours of its own.
 pub fn day_color(c: &Palette, h: &Holiday) -> Color {
-    match (h.birthday(), c.dark) {
-        (birthday, _) if c.edge.is_some() => {
-            if birthday {
+    match (h.maths(), c.dark) {
+        (maths, _) if c.edge.is_some() => {
+            if maths {
                 c.accent
             } else {
                 c.text
@@ -832,6 +832,10 @@ pub fn day_color(c: &Palette, h: &Holiday) -> Color {
         (false, true) => rgb(0xfb923c),
         (false, false) => rgb(0xc2410c),
     }
+}
+/// The colour of the number of a day with these: that of mathematics if it is among them.
+pub fn number_color(c: &Palette, all: &[Holiday]) -> Option<Color> {
+    all.iter().find(|h| h.maths()).or(all.first()).map(|h| day_color(c, h))
 }
 /// When what is planned on a day is there, and whether that is all day.
 pub fn times(st: &State, day: Date, list: &[Entry]) -> Vec<(bool, String)> {
@@ -864,8 +868,15 @@ pub fn day(ui: &mut Ui) {
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
         ui.text(when, r.cut_left(wide), 12.5, 600, c.dim);
-        if let Some(k) = own {
-            ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
+        if let Some(e) = own.and_then(|k| st.own.get(k)) {
+            let once = e.repeat.never();
+            let gone = if once { Act::EventDelete(e.clone()) } else { Act::Open(What::Menu(Menu::Forget(e.clone()))) };
+            ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), gone);
+            let q = r.cut_right(28.0).center(26.0, 26.0);
+            let s = ui.spot(q, tr("Repeat"), 9.0, Act::Open(What::Menu(Menu::Repeat(e.clone()))));
+            s.detail = super::menu::repeats(e, e.repeat);
+            s.tip = Some(pair(tr("Repeat"), &s.detail));
+            ui.p.icon(g::REPEAT, q, 12.0, if once { c.faint } else { c.accent });
         }
         if let Some(link) = link.as_ref().filter(|_| !past) {
             let w = ui.p.measure(tr("Join"), 12.5, 600) + 22.0;
@@ -1012,12 +1023,13 @@ mod tests {
         let easel = Easel::new();
         let mut st = state();
         st.cfg.home.calendar = true;
-        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
+        st.own = (8..15).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), repeat: Default::default(), until: None }).collect();
         let ctx = screen(1080.0);
         let (list, total) = easel.draw(&st, ctx, size(&st, ctx), draw).day.unwrap();
         assert_eq!((list.h, total), (4.0 * EVENT, 7.0 * EVENT));
         let rows = easel.draw(&st, ctx, (list.w, total), day).spots;
         assert_eq!(rows.iter().filter(|s| matches!(s.act, Act::EventDelete(_))).count(), 7);
+        assert_eq!(rows.iter().filter(|s| matches!(s.act, Act::Open(What::Menu(Menu::Repeat(_))))).count(), 7);
     }
     #[test]
     fn the_month_of_the_clock_keeps_its_height() {
@@ -1045,7 +1057,7 @@ mod tests {
         (st.cfg.home.calendar, st.cfg.bar.distance) = (true, 8.0);
         // Six weeks, and more on that day than is ever shown.
         st.day = smooth_core::date::Date::new(2026, 8, 14);
-        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60) }).collect();
+        st.own = (8..14).map(|h| smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(h * 60), repeat: Default::default(), until: None }).collect();
         st.track = Some(smooth_platform::media::Track {
             app: String::new(),
             title: "Song".into(),

@@ -12,6 +12,7 @@ use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::layout::Seat;
 use smooth_core::removal::Remove;
+use smooth_core::repeat::Repeat;
 use smooth_core::start::{StartPins, Tile};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
@@ -102,6 +103,8 @@ impl App {
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
         let chosen = at.slot == Slot::Menu;
+        // Where a menu goes that takes the place of this one.
+        let spot = self.shown.menu.as_ref().filter(|_| chosen).map_or((at.x, at.y), |m| (m.from.x, m.from.y));
         if chosen {
             self.close_menu();
         }
@@ -109,7 +112,7 @@ impl App {
         match a {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
-                let mut point = (at.x, at.y);
+                let mut point = if matches!(m, Menu::Until(..) | Menu::Repeat(_)) { spot } else { (at.x, at.y) };
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if let Slot::Bar(i) = at.slot {
                     if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i)) {
@@ -504,7 +507,17 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::Wide(on) => {
-                self.st.wide = on;
+                (self.st.wide, self.st.year) = (on, false);
+                self.show_focus(None);
+                self.dirty |= topic::VIEW;
+            }
+            Act::Year(on) => {
+                self.st.year = on;
+                self.show_focus(None);
+                self.dirty |= topic::VIEW;
+            }
+            Act::MonthOf(d) => {
+                (self.st.day, self.st.year) = (d, false);
                 self.show_focus(None);
                 self.dirty |= topic::VIEW;
             }
@@ -518,11 +531,29 @@ impl App {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;
             }
-            Act::EventDelete(i) => {
-                if i < self.st.own.len() {
+            Act::EventDelete(e) => {
+                if let Some(i) = self.st.own.iter().position(|x| *x == e) {
                     self.st.own.remove(i);
+                    self.events_changed();
                 }
-                self.events_changed();
+            }
+            Act::EventRepeat(e, repeat) => {
+                if let Some(x) = self.st.own.iter_mut().find(|x| **x == e) {
+                    smooth_core::repeat::change(x, repeat, self.st.day);
+                    let x = x.clone();
+                    self.events_changed();
+                    if !repeat.never() {
+                        // Next to come is when it ends, in the same place.
+                        let page = crate::views::until::page(&x, self.st.day);
+                        self.open_menu(What::Menu(Menu::Until(x, page)), at.monitor, spot.0, spot.1);
+                    }
+                }
+            }
+            Act::EventUntil(e, last) => {
+                if let Some(x) = self.st.own.iter_mut().find(|x| **x == e) {
+                    x.until = last;
+                    self.events_changed();
+                }
             }
             Act::Field(f) => self.set_field(Some(f)),
             Act::Submit(f) => self.submit(f),
@@ -1063,7 +1094,7 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)), repeat: Repeat::Never, until: None });
                         self.events_changed();
                         if f == Field::Todo {
                             if !self.st.cfg.home.calendar {
@@ -1183,6 +1214,6 @@ impl App {
         let today = self.st.today();
         self.st.todos.retain(|t| !(t.done && t.day < today));
         let old = self.st.now - 90 * 86400;
-        self.st.own.retain(|e| e.start > old);
+        self.st.own.retain(|e| !smooth_core::repeat::over(e, old));
     }
 }

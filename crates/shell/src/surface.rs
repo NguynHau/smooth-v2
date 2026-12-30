@@ -465,6 +465,8 @@ pub struct Page {
     day: Option<Body>,
     hover: Option<Frame>,
     ring: Option<Frame>,
+    /// A pill to choose from, and the one in it.
+    knob: Option<[Frame; 2]>,
     focus: Option<Frame>,
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
@@ -503,6 +505,7 @@ impl Page {
             day: None,
             hover: None,
             ring: None,
+            knob: None,
             focus: None,
             caret: None,
             wave: None,
@@ -587,7 +590,7 @@ impl Page {
             glass.pin(&self.root, p.w, p.h)?;
             glass.pin(&self.above, p.w, p.h)?;
             // These are as large as the page.
-            for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
+            for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten().chain(self.knob.take().into_iter().flatten()) {
                 self.drop_part(&f.visual);
             }
         }
@@ -599,6 +602,16 @@ impl Page {
             let old = std::mem::replace(&mut self.chrome, new);
             fade(&self.chrome.visual, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
             self.part_out(cx, old.visual.cast()?, true)?;
+        }
+        // The months give way to the year at the same pace as that comes, so that it never gets darker or brighter in between.
+        let time = cx.motion.content_in().mul_f32(1.5);
+        if swap && *w == What::Calendar && !time.is_zero() {
+            let new = cx.gfx.layer()?;
+            self.root.Children()?.InsertAbove(&new.visual, &self.chrome.visual)?;
+            let old = std::mem::replace(&mut self.chrome, new);
+            fade(&self.chrome.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+            fade(&old.visual, None, 0.0, time, Duration::ZERO)?;
+            self.gone.push((self.root.clone(), old.visual.cast()?, Instant::now() + time));
         }
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
@@ -668,6 +681,26 @@ impl Page {
             }
             None => {
                 if let Some(f) = self.ring.take() {
+                    self.drop_part(&f.visual);
+                }
+            }
+        }
+        match self.out.knob {
+            Some((all, on)) => {
+                if self.knob.is_none() {
+                    let frames = [Frame::new(cx.gfx, area, 0.0, pal.well)?, Frame::new(cx.gfx, area, 0.0, pal.accent)?];
+                    // The last one put there is the lowest.
+                    for f in frames.iter().rev() {
+                        kids.InsertAtBottom(&f.visual)?;
+                    }
+                    self.knob = Some(frames);
+                }
+                for (f, r) in self.knob.iter().flatten().zip([all, on]) {
+                    f.go(px(r, k), r.h / 2.0 * k, cx.motion.follow(), Duration::ZERO)?;
+                }
+            }
+            None => {
+                for f in self.knob.take().into_iter().flatten() {
                     self.drop_part(&f.visual);
                 }
             }
