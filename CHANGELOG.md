@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.2
+
+- Viên Dịch nhanh: rê chuột vào là hiện hai ô, gõ hoặc dán được ngay. Tiếng Anh dịch sang tiếng Việt ngay trên máy theo lúc gõ, sau khi tải bộ dịch 32 MB một lần.
+- Các ngôn ngữ khác dịch bằng Google Gemini với khóa của bạn. Mặc định tắt; khi bật, chữ trong ô được gửi cho Google.
+- Kính lỏng: công tắc trong Giao diện làm các viên thuốc trong suốt, bẻ cong hình ở mép và có viền sáng.
+- Cài đặt sắp xếp lại: mỗi phần có trang riêng, Start, tìm kiếm và cửa sổ nằm trong Ứng dụng, bấm lại mục mẹ để thu gọn.
+- Bỏ Bảng nổi và thanh chỉnh Bo góc. Dấu hiệu khi thanh ẩn gộp thành một lựa chọn.
+- Mặc định mới cho người cài lần đầu: tiếng Việt, nền tối, màu cam, thanh tự ẩn, có viên Dịch nhanh. Những gì bạn đã chọn vẫn giữ nguyên.
+
 ## 1.1
 
 - Lịch: sự kiện lặp lại hằng ngày, hằng tuần, hằng năm, hằng tháng hoặc hằng năm âm lịch, có thể chọn ngày kết thúc.
