@@ -6,11 +6,13 @@ use smooth_core::config::{Count, Island, Showing, Units};
 use smooth_core::date::{Date, DAY};
 use smooth_core::feeds::air_level;
 use smooth_core::i18n::{capital, pair, plural, span, tr, weekday, weekday_short};
+use smooth_core::translate::{self, Trouble};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::stats::{By, Gpu};
 use smooth_platform::wins::Win;
+use std::rc::Rc;
 
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
@@ -47,6 +49,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Translate if !st.translation.key => (380.0, 230.0),
+            Island::Translate => (440.0, (PAD * 2.0 + 30.0 + 42.0 + INPUT + 36.0 + OUTPUT).min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -163,6 +167,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
+        Island::Translate => translate(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
             a.cut_top(4.0);
@@ -439,6 +444,59 @@ fn ask(ui: &mut Ui, mut a: Rect) {
     ui.area(a.cut_top(ASK), Field::Ask, tr("What should Claude do?"), 14.0);
     a.cut_top(8.0);
     ui.text(tr("Enter sends this to Claude Code"), a.cut_top(16.0), 12.0, 400, ui.c.faint);
+}
+/// What is translated has four rows, and what comes of it is in a box of this height that scrolls.
+const INPUT: f32 = 96.0;
+const OUTPUT: f32 = 132.0;
+fn translate(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let t = &st.translation;
+    if !t.key {
+        title(ui, &mut a, tr("Translate"), "");
+        let foot = a.cut_bottom(36.0);
+        ui.empty(a, g::KEY, tr("Microsoft Translator key"), tr("Text you translate is sent to Microsoft"));
+        return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Islands))).role = Role::Button;
+    }
+    let paste = ui.p.measure(tr("Paste"), 13.0, 600) + 32.0;
+    ui.button(rect(a.right() - paste, a.y - 4.0, paste, 30.0), None, tr("Paste"), Kind::Primary, Act::PasteTranslate);
+    title(ui, &mut a, tr("Translate"), "");
+    let langs: Vec<_> = std::iter::once(("", tr("Automatic")))
+        .chain(translate::FROM)
+        .map(|(code, name)| (name.to_string(), st.cfg.translate.from == code, Act::Set(Rc::new(move |cfg| cfg.translate.from = code.into()))))
+        .collect();
+    ui.segments(a.cut_top(34.0), &langs);
+    a.cut_top(8.0);
+    ui.area(a.cut_top(INPUT), Field::Translate, tr("Paste or type here"), 14.0);
+    a.cut_top(4.0);
+    let mut line = a.cut_top(32.0);
+    let done = match &t.answer {
+        Some(Ok(x)) => Some(x),
+        _ => None,
+    };
+    if let Some(x) = done {
+        ui.icon_button(line.cut_right(30.0), g::COPY, tr("Copy"), Act::Copy(x.text.clone()));
+    }
+    let from = done.and_then(|x| x.from.clone()).or_else(|| t.asked.as_ref().map(|x| x.1.clone()).filter(|f| !f.is_empty()));
+    let says = match (t.busy, from) {
+        (true, _) => tr("Translating…").to_string(),
+        (_, Some(f)) if done.is_some() => format!("{} → {}", translate::name(&f), translate::name("vi")),
+        _ => translate::name("vi"),
+    };
+    ui.text(&says, line, 12.5, 400, c.dim);
+    ui.plate(a, 14.0, c.well);
+    let inside = a.inset(14.0, 8.0);
+    let word = match &t.answer {
+        Some(Ok(x)) => {
+            let h = ui.p.shared().measure(&x.text, 14.0, 400, Some(inside.w)).1.ceil() + 2.0;
+            ui.out.body = Some((inside, h));
+            return;
+        }
+        Some(Err(Trouble::Key)) => tr("The key or the region is wrong"),
+        Some(Err(Trouble::Limit)) => tr("The limit of the service is reached"),
+        Some(Err(Trouble::Silent)) => tr("The service does not answer"),
+        None => tr("The translation appears here"),
+    };
+    ui.para(word, inside, 14.0, if t.answer.is_some() { c.warn } else { c.faint });
 }
 fn limits(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
@@ -781,6 +839,12 @@ pub fn body(ui: &mut Ui, w: &What) {
     if *w == What::Widget(Island::Apps) {
         return more_apps(ui);
     }
+    if *w == What::Widget(Island::Translate) {
+        if let Some(Ok(x)) = &st.translation.answer {
+            ui.para(&x.text, a, 14.0, ui.c.text);
+        }
+        return;
+    }
     if *w != What::Widget(Island::Wallpaper) {
         return;
     }
@@ -832,6 +896,28 @@ mod tests {
         let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Ask))).unwrap().r;
         assert!(field.right() <= w && field.bottom() < h);
         assert_eq!(((field.h - 16.0) / crate::ui::row_height(14.0)) as usize, 3);
+    }
+
+    #[test]
+    fn translating_needs_a_key_and_then_has_two_boxes() {
+        let (easel, mut st) = (Easel::new(), example());
+        let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, rest: None };
+        let w = What::Widget(Island::Translate);
+        let (wide, high) = size(&st, ctx, &w);
+        let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
+        assert!(!out.spots.iter().any(|s| matches!(s.act, Act::Field(_))) && out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Islands)))));
+        st.translation.key = true;
+        let (wide, high) = size(&st, ctx, &w);
+        let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
+        let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Translate))).unwrap().r;
+        assert_eq!(((field.h - 16.0) / crate::ui::row_height(14.0)) as usize, 4);
+        assert!(out.body.is_none() && !out.spots.iter().any(|s| matches!(s.act, Act::Copy(_))));
+        let text = "Một câu dài. ".repeat(100);
+        st.translation.answer = Some(Ok(translate::Translated { text: text.clone(), from: Some("en".into()) }));
+        let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
+        let (r, h) = out.body.unwrap();
+        assert!(r.y > field.bottom() && r.bottom() < high && h > r.h, "below the first, and it scrolls");
+        assert!(out.spots.iter().any(|s| matches!(&s.act, Act::Copy(t) if *t == text)));
     }
 
     #[test]

@@ -116,6 +116,7 @@ pub enum Tick {
     Apps,
     Files,
     Towns,
+    Translate,
     Rescan,
     /// Switch night light, once the clicks have stopped.
     Night,
@@ -462,6 +463,7 @@ impl App {
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
+        st.translation.key = jobs::has_key();
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -1081,6 +1083,7 @@ impl App {
                     jobs::files(&self.link, q, self.st.cfg.search.everything);
                 }
             }
+            Tick::Translate => self.translate(),
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
@@ -1910,6 +1913,7 @@ impl App {
             Msg::Words(found) => self.words(found),
             Msg::Weather(turn, _) if !jobs::WEATHER.counts(turn) => {}
             Msg::Towns(turn, _) | Msg::Here(turn, _) if !jobs::TOWNS.counts(turn) => {}
+            Msg::Translated(turn, _) if !jobs::TRANSLATE.counts(turn) => {}
             Msg::Events(turn, _) if !jobs::CALENDARS.counts(turn) => {}
             Msg::Github(turn, _) if !jobs::GITHUB.counts(turn) => {}
             Msg::Weather(_, w) => match w {
@@ -1925,6 +1929,18 @@ impl App {
                 self.set(|c| c.weather.town = Some(town));
             }
             Msg::Here(..) => self.say(tr("Windows does not tell where you are"), tr("Allow location access for desktop apps")),
+            Msg::Translated(_, answer) => {
+                (st.translation.busy, st.translation.answer) = (false, Some(answer));
+                self.dirty |= topic::VIEW;
+            }
+            Msg::TranslateKey(done) => match done {
+                Ok(there) => {
+                    st.translation = Translation { key: there, ..Default::default() };
+                    self.dirty |= topic::VIEW;
+                    self.later(Tick::Translate, 0);
+                }
+                Err(e) => self.say(tr("That did not work"), &e.to_string()),
+            },
             Msg::Towns(_, v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -2900,6 +2916,7 @@ impl App {
             What::Clips => self.open_clips(),
             // What was not sent yet is still there.
             What::Ask => self.set_field(Some(Field::Ask)),
+            What::Widget(Island::Translate) if self.st.translation.key => self.set_field(Some(Field::Translate)),
             What::Home | What::Calendar => {
                 // Without the music card there would be no button to leave them.
                 if !self.st.cfg.home.media && self.st.tab == Tab::Lyrics {
@@ -2946,8 +2963,11 @@ impl App {
             }
             What::Settings(_) => {
                 self.st.drafts.remove(&Field::Find);
+                self.st.drafts.remove(&Field::TranslateKey);
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github)] {
+                for (f, t) in
+                    [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github), (Field::TranslateRegion, &c.translate.region)]
+                {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -3727,6 +3747,10 @@ impl App {
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.growth != now.bar.growth || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
+        }
+        if now.translate != was.translate {
+            self.st.translation.asked = None;
+            self.later(Tick::Translate, 0);
         }
         if now.bar.zone(Island::Wallpaper).is_some() && was.bar.zone(Island::Wallpaper).is_none() {
             self.wallpaper();

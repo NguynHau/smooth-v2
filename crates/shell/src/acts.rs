@@ -406,6 +406,8 @@ impl App {
                 jobs::words(&self.link, path);
             }
             Act::Peek => self.peek(),
+            Act::PasteTranslate => self.paste_translate(),
+            Act::ForgetKey => jobs::keep_key(&self.link, None),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
@@ -1186,8 +1188,45 @@ impl App {
                     }
                 });
             }
-            Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
+            Field::Translate => self.later(Tick::Translate, 0),
+            Field::Name | Field::Words | Field::Engine | Field::Github | Field::TranslateKey | Field::TranslateRegion => self.set_field(None),
         }
+    }
+    /// Have what is written there translated, unless that has been done.
+    pub fn translate(&mut self) {
+        let text = self.st.draft(Field::Translate).trim().to_string();
+        let from = self.st.cfg.translate.from.clone();
+        let t = &mut self.st.translation;
+        if text.is_empty() || !t.key {
+            // No answer to an earlier text counts any more.
+            jobs::TRANSLATE.next();
+            *t = Translation { key: t.key, ..Default::default() };
+            self.dirty |= topic::VIEW;
+            return;
+        }
+        let ask = Some((text.clone(), from.clone()));
+        // After trouble the same may be asked again.
+        if self.run.hands_off || t.asked == ask && (t.busy || matches!(t.answer, Some(Ok(_)))) {
+            return;
+        }
+        (t.asked, t.busy) = (ask, true);
+        jobs::translate(&self.link, text, from, self.st.cfg.translate.region.clone());
+        self.dirty |= topic::VIEW;
+    }
+    fn paste_translate(&mut self) {
+        let Some(s) = clipboard::read_text(self.link_host()) else { return };
+        let mut t = TextBox { long: true, ..Default::default() };
+        if !t.takes(&s) {
+            return self.too_long();
+        }
+        t.insert(&s);
+        self.st.drafts.insert(Field::Translate, t);
+        self.set_field(Some(Field::Translate));
+        self.dirty |= topic::EDIT;
+        self.later(Tick::Translate, 0);
+    }
+    pub fn too_long(&mut self) {
+        self.say(&tr("Up to {} characters").replace("{}", &smooth_core::translate::MOST.to_string()), "");
     }
     /// Fields that hold a setting take effect when they are left.
     pub fn commit_field(&mut self) {
@@ -1204,6 +1243,18 @@ impl App {
             Field::Engine => {
                 let own = if t.is_empty() || t.contains("://") { t } else { format!("https://{t}") };
                 self.set(|c| c.search.own = own)
+            }
+            Field::TranslateKey if !t.is_empty() => {
+                self.st.drafts.remove(&f);
+                match smooth_core::translate::key(&t) {
+                    Some(k) => jobs::keep_key(&self.link, Some(k)),
+                    None => self.say(tr("The key or the region is wrong"), ""),
+                }
+            }
+            Field::TranslateRegion => {
+                let region = smooth_core::translate::region(&t);
+                self.st.drafts.insert(f, TextBox::new(&region));
+                self.set(|c| c.translate.region = region)
             }
             Field::Github => {
                 let name = feeds::github_user(&t).to_string();

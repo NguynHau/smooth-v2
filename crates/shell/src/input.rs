@@ -593,8 +593,9 @@ impl App {
             Some((Act::App(id), _)) => hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
             _ => None,
         };
+        let grows = matches!((&spot, hit), (Some((Act::Toggle(What::Widget(Island::Translate)), _)), Some((_, Slot::Bar(_), _))));
         // The pictures of its windows are what one points at an app for.
-        let rest = if calling { 1000 } else { [450, 250][windows.is_some() as usize] };
+        let rest = if calling { 1000 } else { [450, 250][(windows.is_some() || grows) as usize] };
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
@@ -607,13 +608,13 @@ impl App {
                 _ if over_it => self.cancel(Tick::Unhover),
                 _ => self.after(Tick::Unhover, 260),
             }
-            if windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
+            if grows || windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
                 self.after(Tick::Tip, rest);
             }
         } else if self.shown.panel.is_none() && matches!(spot, Some((Act::Open(What::Shot), _))) {
             // Long enough for a pointer that only passes by.
             self.after(Tick::Tip, 140);
-        } else if windows.is_some() && self.shown.panel.is_none() || windows.is_none() && spot.is_some_and(|s| s.1.is_some()) {
+        } else if (windows.is_some() || grows) && self.shown.panel.is_none() || windows.is_none() && spot.is_some_and(|s| s.1.is_some()) {
             self.after(Tick::Tip, rest);
         }
     }
@@ -670,6 +671,17 @@ impl App {
                 }
                 return;
             }
+        }
+        // It is there to be pointed at. Nothing has to be clicked before it can be read.
+        if matches!((&s.act, slot), (Act::Toggle(What::Widget(Island::Translate)), Slot::Bar(_))) && (self.soft || self.shown.panel.is_none()) {
+            let what = What::Widget(Island::Translate);
+            if self.panel() != Some(&what) {
+                // The one that was open by itself was about to go, and would take this one with it.
+                self.cancel(Tick::Unhover);
+                self.close(false);
+                self.open_soft(what, mon, r);
+            }
+            return;
         }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
@@ -789,7 +801,7 @@ impl App {
             self.resume_tray_input(h);
         }
         // Using a panel that opened by itself makes it stay, and gives it the keyboard.
-        if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
+        if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_) | Act::PasteTranslate) {
             self.keep_open(h);
         }
         // Back from another window to one of ours that stayed open.
@@ -1340,6 +1352,7 @@ impl App {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Ask => Some(Field::Ask),
+            What::Widget(Island::Translate) if self.st.translation.key => Some(Field::Translate),
             What::Settings(_) => Some(Field::Find),
             _ => None,
         }
@@ -1367,7 +1380,7 @@ impl App {
         self.commit_field();
         self.st.field = f;
         if let Some(f) = f {
-            self.st.drafts.entry(f).or_default();
+            self.st.drafts.entry(f).or_default().long = f == Field::Translate;
         } else if let Some(h) = self.keyboard.take() {
             let _ = win::keyboard(h, false);
             self.make_room(h, None);
@@ -1386,7 +1399,7 @@ impl App {
         let rtl = starts_rtl(&shown);
         // One row, or that of several which the pointer is at.
         let (mut from, mut shown) = (0, shown);
-        if f == Field::Ask {
+        if f.tall() {
             let rows = sh.rows(&shown, size, 400, r.w);
             let i = ((y - r.y) / crate::ui::row_height(size)).max(0.0) as usize;
             let (a, b) = rows[i.min(rows.len() - 1)];
@@ -1428,7 +1441,7 @@ impl App {
             VK_C | VK_X | VK_INSERT if ctrl => {
                 let s = t.selected();
                 // A password is never copied out.
-                if !s.is_empty() && f != Field::WifiPassword {
+                if !s.is_empty() && !f.secret() {
                     clipboard::write(host, &clipboard::Clip::Text(s));
                     if k == VK_X {
                         t.insert("");
@@ -1440,6 +1453,10 @@ impl App {
                     // A question without its end is worth little. It is still in the clipboard, for the app itself.
                     if f == Field::Ask && !t.takes(&s) {
                         self.say(tr("Press Ctrl+V in Claude"), tr("The text was too long for a link, so it has been copied"));
+                        return false;
+                    }
+                    if f == Field::Translate && !t.takes(&s) {
+                        self.too_long();
                         return false;
                     }
                     t.insert(&s);
@@ -1514,6 +1531,8 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            // Every letter counts towards the free amount, so not after each of them.
+            Field::Translate => self.later(Tick::Translate, 700),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -1607,11 +1626,15 @@ impl App {
             _ => {}
         }
         if let (Some(f), None) = (self.st.field, self.focus) {
-            if f == Field::Ask && matches!(k, VK_UP | VK_DOWN) {
+            if f.tall() && matches!(k, VK_UP | VK_DOWN) {
                 return self.next_row(f, k == VK_UP, shift);
             }
             if self.edit_key(f, k, ctrl, shift) {
                 self.edited(f);
+                if f == Field::Translate && ctrl && k == VK_V {
+                    // All of it is there already.
+                    self.later(Tick::Translate, 0);
+                }
             }
             if !matches!(k, VK_UP | VK_DOWN) {
                 return;

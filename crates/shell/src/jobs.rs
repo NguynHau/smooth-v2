@@ -10,6 +10,7 @@ use smooth_core::ics::{self, Event};
 use smooth_core::lyrics::{self, Song};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, read_text, Picture, StashKind};
+use smooth_core::translate::{self, Translated, Trouble};
 use smooth_core::usage::{self, Plan};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
@@ -37,12 +38,16 @@ impl Turn {
 }
 pub static WEATHER: Turn = Turn(AtomicU64::new(0));
 pub static TOWNS: Turn = Turn(AtomicU64::new(0));
+pub static TRANSLATE: Turn = Turn(AtomicU64::new(0));
 pub static CALENDARS: Turn = Turn(AtomicU64::new(0));
 pub static GITHUB: Turn = Turn(AtomicU64::new(0));
 pub static DOCUMENTS: Turn = Turn(AtomicU64::new(0));
 
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
 pub enum Msg {
+    Translated(u64, Result<Translated, Trouble>),
+    /// Whether there is a key for the service that translates now. An error if it could not be written down.
+    TranslateKey(std::io::Result<bool>),
     /// A question that Claude did not get.
     Unsent(String),
     /// What is pinned in the Start menu of Windows, if it tells.
@@ -500,6 +505,41 @@ pub fn towns(link: &Link, name: &str) {
             Some(feeds::towns(&os::web::get(&url).ok()?, name)).filter(|t| !t.is_empty())
         };
         link.send(Msg::Towns(turn, names.iter().find_map(ask).unwrap_or_default()));
+    });
+}
+/// The key is only read when it is needed.
+pub fn translate(link: &Link, text: String, from: String, region: String) {
+    let (link, turn) = (link.clone(), TRANSLATE.next());
+    thread("translate", move || {
+        let ask = || {
+            let sealed = os::vault::read(key_file()).map_err(|_| Trouble::Key)?;
+            let key = translate::key(&String::from_utf8_lossy(&sealed)).ok_or(Trouble::Key)?;
+            let mut heads = vec![("Ocp-Apim-Subscription-Key", key.as_str())];
+            if !region.is_empty() {
+                heads.push(("Ocp-Apim-Subscription-Region", &region));
+            }
+            let (status, body) = os::web::post(&translate::address(&from), &heads, &translate::question(&text)).map_err(|_| Trouble::Silent)?;
+            translate::answer(status, &body)
+        };
+        link.send(Msg::Translated(turn, ask()))
+    });
+}
+fn key_file() -> PathBuf {
+    os::util::data_dir().join("translate.key")
+}
+/// Whether there is one.
+pub fn has_key() -> bool {
+    key_file().is_file()
+}
+/// Keep this key, sealed for this user of Windows, or throw away the one there is.
+pub fn keep_key(link: &Link, key: Option<String>) {
+    let link = link.clone();
+    thread("key", move || {
+        let done = match &key {
+            Some(k) => smooth_core::store::write_atomic(&key_file(), &os::vault::seal(k.clone().into_bytes())),
+            None => std::fs::remove_file(key_file()),
+        };
+        link.send(Msg::TranslateKey(done.map(|()| key.is_some())))
     });
 }
 pub fn here(link: &Link) {

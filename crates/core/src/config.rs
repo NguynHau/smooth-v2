@@ -227,6 +227,7 @@ pub enum Island {
     Tray,
     Desktops,
     ShowDesktop,
+    Translate,
 }
 
 impl Island {
@@ -246,6 +247,7 @@ impl Island {
         Island::Tray,
         Island::Desktops,
         Island::ShowDesktop,
+        Island::Translate,
     ];
     /// Those that measure the computer.
     pub fn meter(self) -> bool {
@@ -332,7 +334,18 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub translate: TranslateCfg,
     pub tools: Tools,
+}
+
+/// The key is not in here: this file can be handed on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranslateCfg {
+    /// The code of the language, one of `translate::FROM`. Empty: whichever it is.
+    pub from: String,
+    /// Where the key belongs, such as `southeastasia`. Empty for one that is good everywhere.
+    pub region: String,
 }
 
 /// Something of Windows another program can stand in for.
@@ -1391,6 +1404,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            translate: section(&t, "translate"),
             tools: section(&t, "tools"),
         };
         // Up to 0.6 there was one row, and at its end the button for the desktop went to the corner by itself.

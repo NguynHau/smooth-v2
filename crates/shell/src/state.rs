@@ -220,6 +220,10 @@ pub enum Field {
     Limits,
     /// What Claude is asked.
     Ask,
+    /// What is to be translated, and the key and the region of the service that does it.
+    Translate,
+    TranslateKey,
+    TranslateRegion,
     Name,
     /// What the pill says at rest.
     Words,
@@ -230,6 +234,28 @@ pub enum Field {
     Clips,
     /// The search in the settings.
     Find,
+}
+impl Field {
+    /// Has several rows.
+    pub fn tall(self) -> bool {
+        matches!(self, Field::Ask | Field::Translate)
+    }
+    /// Never copied out of its field or read aloud.
+    pub fn secret(self) -> bool {
+        matches!(self, Field::WifiPassword | Field::TranslateKey)
+    }
+}
+
+/// The text that was translated last, and what came of it.
+#[derive(Clone, Debug, Default)]
+pub struct Translation {
+    /// There is a key.
+    pub key: bool,
+    /// The text and the language it is in.
+    pub asked: Option<(String, String)>,
+    /// Still waiting for the answer.
+    pub busy: bool,
+    pub answer: Option<Result<smooth_core::translate::Translated, smooth_core::translate::Trouble>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -364,6 +390,10 @@ pub enum Act {
     StashClear,
     /// Copy the words in a picture.
     Words(String),
+    /// Put what was copied last into the field for translating, in place of what is there.
+    PasteTranslate,
+    /// Throw away the key of the service that translates.
+    ForgetKey,
     /// Look at what is selected in the list with all the room there is, or go back to the list.
     Peek,
     Sort(Sort),
@@ -824,6 +854,7 @@ pub struct State {
     /// The day whose hours the weather shows.
     pub forecast: usize,
     pub towns: Vec<Town>,
+    pub translation: Translation,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
@@ -1034,6 +1065,7 @@ impl State {
             weather: None,
             forecast: 0,
             towns: vec![],
+            translation: Default::default(),
             events: vec![],
             own: vec![],
             todos: vec![],
@@ -1144,7 +1176,7 @@ impl State {
     }
     /// Whether dots stand for what is typed here.
     pub fn masked(&self, f: Field) -> bool {
-        f == Field::WifiPassword && !self.wifi_show
+        f == Field::TranslateKey || f == Field::WifiPassword && !self.wifi_show
     }
     /// The time at `secs` as the bar shows it.
     pub fn bar_clock(&self, secs: i64) -> String {

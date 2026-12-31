@@ -16,6 +16,8 @@ pub struct TextBox {
     pub anchor: usize,
     /// Active input-method composition, not yet committed to `text`.
     pub preedit: Option<Preedit>,
+    /// Takes pages, not only a line or two.
+    pub long: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,7 +56,7 @@ fn joined(c: &[char], i: usize) -> bool {
 impl TextBox {
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
-        Self { text: text.into(), caret: n, anchor: n, preedit: None }
+        Self { text: text.into(), caret: n, anchor: n, preedit: None, long: false }
     }
     pub fn len(&self) -> usize {
         self.text.chars().count()
@@ -135,9 +137,9 @@ impl TextBox {
     /// How many characters can still come in place of the selection.
     fn room(&self) -> usize {
         // Nothing that is typed here is longer; a whole log pasted by mistake is.
-        const MOST: usize = 2000;
+        let most = if self.long { crate::translate::MOST } else { 2000 };
         let (a, b) = self.selection();
-        MOST.saturating_sub(self.len() - (b - a))
+        most.saturating_sub(self.len() - (b - a))
     }
     /// Whether all of that can come in.
     pub fn takes(&self, s: &str) -> bool {
