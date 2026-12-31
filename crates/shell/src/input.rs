@@ -1847,7 +1847,10 @@ impl App {
             // The tab that was pressed is still there, and the keyboard goes on from it.
             let name = self.index(w).and_then(|n| self.screens[n].spot(slot, p)).map(|s| s.0.label.as_str());
             if name != Some(self.focus_name.as_str()) {
-                self.show_focus(None);
+                // It may only have moved, as other pages of the settings are listed now.
+                let page = self.index(w).and_then(|n| self.screens[n].surface(slot)).map(|s| &s.page);
+                let to = page.and_then(|g| g.order().into_iter().find(|p| g.spot(*p).is_some_and(|s| s.label == self.focus_name)));
+                self.show_focus(to.map(|p| (w, slot, p)));
             }
         }
         if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {

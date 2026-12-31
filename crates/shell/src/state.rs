@@ -148,6 +148,8 @@ pub enum Page {
     Home,
     Music,
     Alerts,
+    /// What was copied.
+    Clips,
     /// The clock and what is next to it.
     Status,
     Calendar,
@@ -158,16 +160,18 @@ pub enum Page {
     Search,
     /// Their previews and the switching between them.
     Windows,
-    /// Which of the others there are, and where.
+    /// Those without a page of their own, and how all of them are arranged.
     Islands,
     Meters,
     Ai,
+    Translate,
     Keys,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 20] = [
+    /// Those about a part of something come after the page about all of it.
+    pub const ALL: [Page; 22] = [
         Page::General,
         Page::Look,
         Page::Bar,
@@ -175,23 +179,36 @@ impl Page {
         Page::Home,
         Page::Music,
         Page::Alerts,
+        Page::Clips,
         Page::Status,
         Page::Calendar,
         Page::Weather,
         Page::Quick,
         Page::Apps,
-        Page::Search,
         Page::Windows,
+        Page::Search,
         Page::Islands,
         Page::Meters,
         Page::Ai,
+        Page::Translate,
         Page::Keys,
         Page::Privacy,
         Page::About,
     ];
-    /// Whether it is about a part of the island whose page is above it.
-    pub fn part(self) -> bool {
-        matches!(self, Page::Home | Page::Music | Page::Alerts | Page::Calendar | Page::Weather | Page::Quick | Page::Search | Page::Windows | Page::Meters | Page::Ai)
+    /// The page it is a part of. It is only listed while that one or a part of it is open.
+    pub fn within(self) -> Option<Page> {
+        match self {
+            Page::Home | Page::Music | Page::Alerts | Page::Clips => Some(Page::Pill),
+            Page::Calendar | Page::Weather | Page::Quick => Some(Page::Status),
+            Page::Windows => Some(Page::Apps),
+            Page::Meters | Page::Ai | Page::Translate => Some(Page::Islands),
+            _ => None,
+        }
+    }
+    /// The pages that are listed while this one is open.
+    pub fn listed(self) -> impl Iterator<Item = Page> {
+        let open = self.within().unwrap_or(self);
+        Page::ALL.into_iter().filter(move |p| p.within().is_none_or(|w| w == open))
     }
 }
 

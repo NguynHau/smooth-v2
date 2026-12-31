@@ -465,7 +465,7 @@ fn translate(ui: &mut Ui, mut a: Rect) {
             return;
         }
         ui.empty(a, g::KEY, tr("Google Gemini key"), tr("Text you translate is sent to Google"));
-        return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Islands))).role = Role::Button;
+        return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Translate))).role = Role::Button;
     }
     let paste = ui.p.measure(tr("Paste"), 13.0, 600) + 32.0;
     ui.button(rect(a.right() - paste, a.y - 4.0, paste, 30.0), None, tr("Paste"), Kind::Primary, Act::PasteTranslate);
@@ -928,7 +928,7 @@ mod tests {
         st.cfg.translate.gemini = true;
         let (wide, high) = size(&st, ctx, &w);
         let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
-        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Islands)))));
+        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Translate)))));
         st.translation.key = true;
         let (wide, high) = size(&st, ctx, &w);
         assert!(high > small);
