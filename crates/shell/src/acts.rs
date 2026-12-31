@@ -407,6 +407,10 @@ impl App {
                 jobs::words(&self.link, path);
             }
             Act::Peek => self.peek(),
+            Act::Fold => {
+                self.st.folded ^= true;
+                self.dirty |= topic::VIEW;
+            }
             Act::PasteTranslate => self.paste_translate(),
             Act::ForgetKey => jobs::keep_key(&self.link, None),
             Act::FetchModel => {

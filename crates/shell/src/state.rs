@@ -205,10 +205,15 @@ impl Page {
             _ => None,
         }
     }
-    /// The pages that are listed while this one is open.
-    pub fn listed(self) -> impl Iterator<Item = Page> {
+    /// Whether there are pages about parts of it.
+    pub fn has_parts(self) -> bool {
+        Page::ALL.iter().any(|p| p.within() == Some(self))
+    }
+    /// The pages that are listed while this one is open. `folded`: its own parts are not.
+    pub fn listed(self, folded: bool) -> impl Iterator<Item = Page> {
         let open = self.within().unwrap_or(self);
-        Page::ALL.into_iter().filter(move |p| p.within().is_none_or(|w| w == open))
+        let folded = folded && open == self;
+        Page::ALL.into_iter().filter(move |p| p.within().is_none_or(|w| w == open && !folded))
     }
 }
 
@@ -424,6 +429,8 @@ pub enum Act {
     ForgetModel,
     /// Look at what is selected in the list with all the room there is, or go back to the list.
     Peek,
+    /// List the parts of the open page of the settings, or no longer.
+    Fold,
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
@@ -925,6 +932,8 @@ pub struct State {
     pub selected: usize,
     /// What is selected in that list has all the room.
     pub peek: bool,
+    /// The parts of the open page of the settings are not listed.
+    pub folded: bool,
     /// Whether Windows can read words in pictures; asked when it first matters.
     pub reads: Option<bool>,
     pub screen_day: i64,
@@ -1133,6 +1142,7 @@ impl State {
             sort: Sort::All,
             selected: 0,
             peek: false,
+            folded: false,
             reads: None,
             screen_day: 0,
             wifi_ask: None,

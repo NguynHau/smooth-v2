@@ -74,14 +74,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
     nav.cut_top(4.0);
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
-    // A little apart: what all of it has in common, the islands, and the rest.
-    const APART: f32 = 8.0;
-    let step = ((nav.h - 2.0 * APART) / p.listed().count() as f32).min(38.0);
+    // The same for every page, also on a low screen: there is room for the longest list.
+    let most = Page::ALL.into_iter().map(|x| x.listed(false).count()).max().unwrap_or(1);
+    let step = (nav.h / most as f32).min(38.0);
     let finding = finding(ui.st);
-    for x in p.listed() {
-        if matches!(x, Page::Pill | Page::Keys) {
-            nav.cut_top(APART);
-        }
+    for x in p.listed(ui.st.folded) {
         let mut r = nav.cut_top(step).inset(0.0, 1.0);
         let part = x.within().is_some();
         if part {
@@ -93,12 +90,13 @@ pub fn draw(ui: &mut Ui, p: Page) {
         if on {
             ui.out.ring = Some((r, 12.0));
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+        let act = if on && x.has_parts() { Act::Fold } else { Act::Open(What::Settings(x)) };
+        ui.spot(r, name, 12.0, act).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
         ui.p.icon(gl, q.cut_left(18.0), size + 1.5, if on { c.accent } else { c.dim });
         q.cut_left(11.0);
-        if Page::ALL.iter().any(|w| w.within() == Some(x)) {
-            let open = p == x || p.within() == Some(x);
+        if x.has_parts() {
+            let open = p == x && !ui.st.folded || p.within() == Some(x);
             // At the very edge, or the longest names would not fit beside it.
             ui.p.icon(if open { g::DOWN } else { g::RIGHT }, rect(r.right() - 12.0, r.y, 8.0, r.h), 8.0, c.dim);
             q.cut_right(3.0);
@@ -1517,14 +1515,40 @@ fn short_url(u: &str) -> String {
 mod tests {
     use super::*;
     use crate::ui::tests::{screen, state, Easel};
+    /// The pages in the list at the side. The open one folds its parts, if it has any.
+    fn tabs(out: &Out, open: Page) -> Vec<(Page, Rect)> {
+        let page = |s: &Spot| match s.act {
+            Act::Open(What::Settings(p)) => Some(p),
+            Act::Fold => Some(open),
+            _ => None,
+        };
+        out.spots.iter().filter_map(|s| Some((page(s)?, s.r))).collect()
+    }
+    #[test]
+    fn pressing_an_open_page_again_folds_its_parts() {
+        let (easel, mut st) = (Easel::new(), state());
+        for p in Page::ALL {
+            let mut listed = |folded: bool| {
+                st.folded = folded;
+                let out = easel.draw(&st, screen(1080.0), (W, H), |ui| draw(ui, p));
+                assert_eq!(out.spots.iter().any(|s| matches!(s.act, Act::Fold)), p.has_parts(), "{p:?}");
+                tabs(&out, p).into_iter().map(|t| t.0).collect::<Vec<_>>()
+            };
+            let (all, few) = (listed(false), listed(true));
+            assert!(few.contains(&p), "{p:?} is always listed itself");
+            // A part never hides itself.
+            assert_eq!(few.len() < all.len(), p.has_parts(), "{p:?}");
+        }
+    }
     #[test]
     fn every_page_can_be_reached_also_on_a_low_screen() {
         let (easel, st) = (Easel::new(), state());
         for h in [H, 540.0] {
             for open in Page::ALL {
                 let out = easel.draw(&st, screen(1080.0), (W, h), |ui| draw(ui, open));
-                let tabs: Vec<_> = out.spots.iter().filter_map(|s| if let Act::Open(What::Settings(p)) = s.act { Some((p, s.r)) } else { None }).collect();
-                assert_eq!(tabs.iter().map(|t| t.0).collect::<Vec<_>>(), open.listed().collect::<Vec<_>>());
+                let tabs = tabs(&out, open);
+                assert_eq!(tabs.iter().map(|t| t.0).collect::<Vec<_>>(), open.listed(false).collect::<Vec<_>>());
+                assert!(tabs.windows(2).all(|t| (t[1].1.y - t[0].1.y - (tabs[1].1.y - tabs[0].1.y)).abs() < 0.01), "all as far apart");
                 assert!(tabs.iter().any(|t| t.0 == open), "{open:?} is not listed while it is open");
                 assert!(tabs.windows(2).all(|t| t[0].1.bottom() <= t[1].1.y) && tabs.iter().all(|t| t.1.h >= 18.0 && t.1.bottom() <= h));
                 let left = tabs[0].1.x;
@@ -1533,7 +1557,7 @@ mod tests {
         }
         // Every part is listed as soon as what it belongs to is open, and is one of a page that is always there.
         for p in Page::ALL {
-            assert!(p.within().is_none_or(|w| w.within().is_none() && w.listed().any(|x| x == p)), "{p:?}");
+            assert!(p.within().is_none_or(|w| w.within().is_none() && w.listed(false).any(|x| x == p)), "{p:?}");
         }
     }
     #[test]

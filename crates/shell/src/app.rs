@@ -2850,6 +2850,7 @@ impl App {
         self.show_focus(None);
         self.set_field(None);
         if fresh {
+            self.st.folded = false;
             if what == What::Start {
                 self.theirs.opened();
             }
