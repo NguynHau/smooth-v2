@@ -49,8 +49,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
-            Island::Translate if !st.translates() => (380.0, 230.0),
-            Island::Translate => (440.0, (PAD * 2.0 + 30.0 + if st.cfg.translate.gemini { 42.0 } else { 0.0 } + INPUT + 36.0 + OUTPUT).min(max)),
+            // Always the same, so that the switch in it stays under the pointer.
+            Island::Translate => (440.0, (PAD * 2.0 + 30.0 + 42.0 + INPUT + 36.0 + OUTPUT).min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -445,15 +445,22 @@ fn ask(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     ui.text(tr("Enter sends this to Claude Code"), a.cut_top(16.0), 12.0, 400, ui.c.faint);
 }
-/// What is translated has four rows, and what comes of it is in a box of this height that scrolls.
+/// What is translated has four rows, and what comes of it is in a box that scrolls: of this height below the languages, and
+/// higher without them.
 const INPUT: f32 = 96.0;
 const OUTPUT: f32 = 132.0;
 fn translate(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let t = &st.translation;
     let gemini = st.cfg.translate.gemini;
+    // One press from one to the other, also where that one still lacks something.
+    let (name, h) = ("Gemini", 30.0);
+    let w = ui.p.measure(name, 12.5, 600);
+    let r = rect(a.right() - w - 63.0, a.y - 4.0, w + 63.0, h);
+    ui.text(name, rect(r.x + 10.0, r.y, w + 1.0, h), 12.5, 600, if gemini { c.text } else { c.dim });
+    ui.toggle(r, 3.0, h / 2.0, gemini, tr("Use Google Gemini"), Act::Set(Rc::new(|cfg| cfg.translate.gemini ^= true)));
+    title(ui, &mut a, tr("Translate"), "");
     if !st.translates() {
-        title(ui, &mut a, tr("Translate"), "");
         let foot = a.cut_bottom(36.0);
         if !gemini {
             let (sub, label, act) = match t.local {
@@ -467,9 +474,6 @@ fn translate(ui: &mut Ui, mut a: Rect) {
         ui.empty(a, g::KEY, tr("Google Gemini key"), tr("Text you translate is sent to Google"));
         return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Translate))).role = Role::Button;
     }
-    let paste = ui.p.measure(tr("Paste"), 13.0, 600) + 32.0;
-    ui.button(rect(a.right() - paste, a.y - 4.0, paste, 30.0), None, tr("Paste"), Kind::Primary, Act::PasteTranslate);
-    title(ui, &mut a, tr("Translate"), "");
     if gemini {
         let langs: Vec<_> = std::iter::once(("", tr("Automatic")))
             .chain(translate::FROM)
@@ -924,14 +928,18 @@ mod tests {
         st.translation.local = Local::Here;
         let (wide, small) = size(&st, ctx, &w);
         let out = easel.draw(&st, ctx, (wide, small), |ui| draw(ui, &w));
-        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Field(Field::Translate))) && !out.spots.iter().any(|s| matches!(s.act, Act::Set(_))), "only English");
+        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Field(Field::Translate))) && !out.spots.iter().any(|s| matches!(s.role, Role::Radio(_))), "only English");
+        let switch = |out: &Out| out.spots.iter().find(|s| matches!(s.role, Role::Toggle(_))).map(|s| (s.r, s.role == Role::Toggle(true))).unwrap();
+        let off = switch(&out);
         st.cfg.translate.gemini = true;
         let (wide, high) = size(&st, ctx, &w);
         let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
         assert!(out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Translate)))));
+        // Without a key there is still the way back, and it is where it was pressed.
+        assert!(!off.1 && switch(&out) == (off.0, true));
         st.translation.key = true;
         let (wide, high) = size(&st, ctx, &w);
-        assert!(high > small);
+        assert_eq!(high, small);
         let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
         let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Translate))).unwrap().r;
         assert_eq!(((field.h - 16.0) / crate::ui::row_height(14.0)) as usize, 4);

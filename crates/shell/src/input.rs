@@ -801,7 +801,7 @@ impl App {
             self.resume_tray_input(h);
         }
         // Using a panel that opened by itself makes it stay, and gives it the keyboard.
-        if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_) | Act::PasteTranslate) {
+        if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
             self.keep_open(h);
         }
         // Back from another window to one of ours that stayed open.

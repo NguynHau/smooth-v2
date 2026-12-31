@@ -411,7 +411,6 @@ impl App {
                 self.st.folded ^= true;
                 self.dirty |= topic::VIEW;
             }
-            Act::PasteTranslate => self.paste_translate(),
             Act::ForgetKey => jobs::keep_key(&self.link, None),
             Act::FetchModel => {
                 if self.st.translation.local == Local::Missing {
@@ -1234,18 +1233,6 @@ impl App {
             jobs::translate_here(&self.link, text);
         }
         self.dirty |= topic::VIEW;
-    }
-    fn paste_translate(&mut self) {
-        let Some(s) = clipboard::read_text(self.link_host()) else { return };
-        let mut t = TextBox { long: true, ..Default::default() };
-        if !t.takes(&s) {
-            return self.too_long();
-        }
-        t.insert(&s);
-        self.st.drafts.insert(Field::Translate, t);
-        self.set_field(Some(Field::Translate));
-        self.dirty |= topic::EDIT;
-        self.later(Tick::Translate, 0);
     }
     pub fn too_long(&mut self) {
         self.say(&tr("Up to {} characters").replace("{}", &smooth_core::translate::MOST.to_string()), "");

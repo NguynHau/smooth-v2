@@ -421,7 +421,6 @@ pub enum Act {
     /// Copy the words in a picture.
     Words(String),
     /// Put what was copied last into the field for translating, in place of what is there.
-    PasteTranslate,
     /// Throw away the key of the service that translates.
     ForgetKey,
     /// Get the model that translates on this computer, or throw it away.

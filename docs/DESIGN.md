@@ -237,8 +237,8 @@ question the thread lets go of the model and waits.
 
 For other languages there is Google Gemini (`core/translate.rs`), off until somebody switches it on, with a key of the user. The key is in `translate.key`,
 sealed like the stash, and never in `config.toml`, which can be handed on. It only goes into the head of the request, which follows no redirect. Then what is
-in the field is sent: at once when it was pasted, otherwise after a pause. The clipboard is read when somebody presses Paste or Ctrl+V, never by itself. The
-panel opens when the pointer rests on its island and takes the keyboard at once, so one can write without a click. Until its field or Paste
+in the field is sent: at once when it was pasted, otherwise after a pause. The clipboard is read when somebody presses Ctrl+V, never by itself. The
+panel opens when the pointer rests on its island and takes the keyboard at once, so one can write without a click. Until its field
 is used it leaves with the pointer, and the window that had the keyboard gets it back (`App::open_soft`).
 
 The words of a song (`core/lyrics.rs`) are off until somebody wants them. Then lrclib.net is asked once for each song, a little after it has begun,

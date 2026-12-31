@@ -2887,19 +2887,28 @@ impl App {
     }
     /// Whether a panel that opened by pointing has the keyboard. It still leaves with the pointer until something is written.
     fn writes_softly(&self) -> bool {
-        self.soft && self.st.field == Some(Field::Translate)
+        self.soft && self.before != 0 && self.panel() == Some(&What::Widget(Island::Translate))
     }
     /// Open by pointing: it leaves with the pointer. Only the one to write in has the keyboard.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
         if self.writes_softly() {
             self.close(true);
         }
-        let writes = what == What::Widget(Island::Translate) && self.st.translates() && !self.game;
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
-        if let Some(h) = self.screen(monitor).map(|s| s.input).filter(|_| writes && !self.run.hands_off) {
+        if !self.game {
+            self.write_to_translate();
+        }
+    }
+    /// If the panel for translating is open: have its field ready, unless there is nothing that translates.
+    fn write_to_translate(&mut self) {
+        let Some(monitor) = self.shown.panel.as_ref().filter(|p| p.what == What::Widget(Island::Translate)).map(|p| p.monitor) else { return };
+        if !self.st.translates() {
+            return self.set_field(None);
+        }
+        if let Some(h) = self.screen(monitor).map(|s| s.input).filter(|_| !self.run.hands_off) {
             self.take_keyboard(h);
             // Windows can refuse. Then a caret would promise too much, and a click is needed as before.
             if wins::foreground() == h {
@@ -3782,6 +3791,7 @@ impl App {
         if now.translate != was.translate {
             self.st.translation.asked = None;
             self.later(Tick::Translate, 0);
+            self.write_to_translate();
         }
         if now.bar.zone(Island::Wallpaper).is_some() && was.bar.zone(Island::Wallpaper).is_none() {
             self.wallpaper();
