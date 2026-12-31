@@ -1356,7 +1356,7 @@ impl App {
             _ => None,
         }
     }
-    fn composing(&self) -> bool {
+    pub fn composing(&self) -> bool {
         self.st.field.and_then(|f| self.st.drafts.get(&f)).is_some_and(TextBox::composing)
     }
     fn cancel_ime(&mut self) {
@@ -1523,6 +1523,11 @@ impl App {
     }
     /// The text of a field is different now.
     pub fn edited(&mut self, f: Field) {
+        // What somebody writes in does not leave with the pointer any more.
+        if self.soft && f == Field::Translate {
+            self.soft = false;
+            self.cancel(Tick::Unhover);
+        }
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
@@ -2167,12 +2172,16 @@ impl App {
         self.soft = false;
         self.cancel(Tick::Unhover);
         if !self.run.hands_off {
-            let front = wins::foreground();
-            if !self.screens.iter().any(|s| s.input == front) {
-                self.before = front;
-            }
-            win::focus(h);
+            self.take_keyboard(h);
         }
+    }
+    /// Have the keyboard, and know whom to give it back to.
+    pub fn take_keyboard(&mut self, h: isize) {
+        let front = wins::foreground();
+        if !self.screens.iter().any(|s| s.input == front) {
+            self.before = front;
+        }
+        win::focus(h);
     }
 
     // A finger on a touch screen.

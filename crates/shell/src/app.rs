@@ -1054,8 +1054,11 @@ impl App {
                 }
             }
             Tick::Unhover => {
-                if self.soft {
-                    self.close(false);
+                if self.soft && self.composing() {
+                    // Half a letter is written already.
+                    self.soft = false;
+                } else if self.soft {
+                    self.close(self.writes_softly());
                 }
             }
             Tick::Reveal => {
@@ -1228,7 +1231,7 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                if !on && (!self.soft || self.writes_softly()) && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
@@ -2882,12 +2885,27 @@ impl App {
             }
         }
     }
-    /// Open by pointing: no keyboard, and it leaves with the pointer.
+    /// Whether a panel that opened by pointing has the keyboard. It still leaves with the pointer until something is written.
+    fn writes_softly(&self) -> bool {
+        self.soft && self.st.field == Some(Field::Translate)
+    }
+    /// Open by pointing: it leaves with the pointer. Only the one to write in has the keyboard.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
+        if self.writes_softly() {
+            self.close(true);
+        }
+        let writes = what == What::Widget(Island::Translate) && self.st.translates() && !self.game;
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
+        if let Some(h) = self.screen(monitor).map(|s| s.input).filter(|_| writes && !self.run.hands_off) {
+            self.take_keyboard(h);
+            // Windows can refuse. Then a caret would promise too much, and a click is needed as before.
+            if wins::foreground() == h {
+                self.set_field(Some(Field::Translate));
+            }
+        }
     }
     /// Say which of the tiles are being looked at. Nobody reads anything for the others.
     fn watch(&mut self, panel: Option<&What>) {
@@ -3068,8 +3086,8 @@ impl App {
     /// Close the menu when nothing comes after it that would have the keyboard.
     pub fn leave_menu(&mut self) {
         self.close_menu();
-        // An open panel goes on using it. One that opened by itself never had it.
-        if self.shown.panel.is_none() || self.soft {
+        // An open panel goes on using it. One that opened by itself never had it, unless one can write in it.
+        if self.shown.panel.is_none() || self.soft && !self.writes_softly() {
             self.hand_back();
         }
     }
