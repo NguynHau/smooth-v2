@@ -514,7 +514,7 @@ mod tests {
             r#"{"timestamp":115,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":53,"resets_at":700},"secondary":{"used_percent":8,"resets_at":800}}}}"#;
         let plan = newest_codex(&[(130, line), (119, fresh)], Some(100), read).unwrap();
         assert_eq!(plan.seen, 115);
-        let ai = Ai::default();
+        let ai = Ai { count: crate::config::Count::Left, ..Default::default() };
         let left = |which| (ai.shown(plan.main(which, 120).unwrap().used / 100.0) * 100.0).round() as i32;
         assert_eq!((left(Number::Session), left(Number::Week)), (47, 92));
     }

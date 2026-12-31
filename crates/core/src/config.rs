@@ -699,7 +699,7 @@ impl Bar {
         let status = [Tray, Status].into_iter().filter(is);
         (self.left, self.order, self.right) = match to {
             Layout::Middle => {
-                // As at the beginning: the limits come after the apps, all the others before the clock.
+                // The limits come after the apps, all the others before the clock.
                 let row = widgets().filter(|i| *i != Ai).chain(status).chain([Pill, Apps]).chain(widgets().filter(|i| *i == Ai));
                 (vec![], row.collect(), [ShowDesktop].into_iter().filter(is).collect())
             }
@@ -1105,7 +1105,7 @@ impl General {
 impl Default for General {
     fn default() -> Self {
         Self {
-            language: crate::i18n::AUTO.into(),
+            language: "vi".into(),
             name: String::new(),
             size: 120.0,
             replace_taskbar: true,
@@ -1114,8 +1114,8 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             search_key: true,
-            clock: Clock::Auto,
-            week: Week::Auto,
+            clock: Clock::H24,
+            week: Week::Monday,
             calendar: Calendar::Gregorian,
             second_calendar: Calendar::Vietnamese,
             welcomed: false,
@@ -1126,14 +1126,14 @@ impl Default for General {
 impl Default for Look {
     fn default() -> Self {
         Self {
-            theme: Theme::Auto,
+            theme: Theme::Dark,
             glass: Glass::Live,
             liquid: false,
             tint: 0.3,
-            shadows: 36.0,
+            shadows: 30.0,
             border: Border::Normal,
-            accent: String::new(),
-            font: String::new(),
+            accent: "#fb923c".into(),
+            font: "K2D".into(),
             animations: Animations::Windows,
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
@@ -1149,14 +1149,14 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![Ai, Tray, Pill, Apps, Status, Translate],
             left: vec![],
             right: vec![],
             locked: false,
             all_screens: true,
             screens: BTreeMap::new(),
             apps_on: AppsOn::Everywhere,
-            hide: Hide::Never,
+            hide: Hide::Always,
             sign: Sign::Glow,
             on_alert: false,
             reserve_space: true,
@@ -1207,8 +1207,8 @@ impl Default for QuickCfg {
     fn default() -> Self {
         use Tile::*;
         Self {
-            tiles: vec![Network, Bluetooth, Sound, Power, Quiet, Focus, Theme, Screenshot, ColourPicker, NightLight, Cast, Accessibility],
-            percent: false,
+            tiles: vec![Network, Vpn, Bluetooth, Quiet, Theme, Screenshot, ColourPicker, Cast, Accessibility, Sound, Airplane, BatterySaver],
+            percent: true,
             all_screens: false,
             chime: false,
             drives: true,
@@ -1232,16 +1232,16 @@ impl Default for Status {
 }
 impl Default for PillCfg {
     fn default() -> Self {
-        Self { at_rest: AtRest::Greeting, words: String::new(), brightness: true, changes: false, music: true, quiet: vec![], keys: true, progress: false, player: false, lyrics: false }
+        Self { at_rest: AtRest::Greeting, words: String::new(), brightness: true, changes: true, music: true, quiet: vec![], keys: true, progress: false, player: false, lyrics: true }
     }
 }
 impl Default for Home {
     fn default() -> Self {
         Self {
             media: true,
-            new_songs: false,
-            timer: true,
-            stash: true,
+            new_songs: true,
+            timer: false,
+            stash: false,
             todo: true,
             notifications: true,
             calendar: false,
@@ -1255,7 +1255,7 @@ impl Default for Home {
 }
 impl Default for WeatherCfg {
     fn default() -> Self {
-        Self { town: None, units: Units::Celsius, air: false }
+        Self { town: None, units: Units::Celsius, air: true }
     }
 }
 impl Default for SearchCfg {
@@ -1272,7 +1272,7 @@ impl Default for SearchCfg {
             recent: true,
             places: false,
             all_apps: false,
-            apps_as: AppsAs::Grid,
+            apps_as: AppsAs::List,
             folders: false,
             hidden: vec![],
         }
@@ -1306,8 +1306,8 @@ impl Default for Alerts {
             agents: Agents::Off,
             copilot: Agents::Off,
             opencode: Agents::Off,
-            shots: true,
-            downloads: false,
+            shots: false,
+            downloads: true,
             muted: vec![],
             no_flash: vec![],
         }
@@ -1320,7 +1320,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS }
+        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 7, remember: Stash::OTHERS }
     }
 }
 
@@ -1329,18 +1329,18 @@ impl Default for Ai {
         Self {
             t3: true,
             claude: true,
-            codex: true,
+            codex: false,
             ask_claude: false,
             ask_codex: false,
             orca: false,
             sources: vec![],
             number: Number::Fullest,
-            both: false,
-            count: Count::Left,
-            detail: Detail::Rings,
+            both: true,
+            count: Count::Used,
+            detail: Detail::Names,
             grouped: false,
             warn: true,
-            open_claude: false,
+            open_claude: true,
             accounts: BTreeMap::new(),
         }
     }
@@ -1521,7 +1521,8 @@ mod tests {
         let mut c = Config::default();
         c.bar.pins = Some(vec!["a".into()]);
         c.bar.tray_pins = vec!["vpn".into()];
-        (c.bar.hide, c.bar.icon_size, c.look.tint) = (Hide::Always, 30.0, 0.9);
+        (c.bar.hide, c.bar.icon_size, c.look.tint) = (Hide::Never, 30.0, 0.9);
+        c.bar.put(Island::Tray, None);
         let new = c.reset(&["bar.hide", "look.tint"]);
         assert_eq!(new, Config { look: Look { tint: Look::default().tint, ..c.look.clone() }, bar: Bar { hide: Bar::default().hide, ..c.bar.clone() }, ..c.clone() });
         assert_eq!(c.reset(&["bar.pins", "bar.none", "none.at_all"]).bar.pins, None);
@@ -1630,7 +1631,7 @@ mod tests {
     #[test]
     fn a_week_begins_as_before() {
         let week = |t: &str| Config::parse(t).general.week;
-        assert_eq!([week(""), week("[general]\nweek_starts_monday = true"), week("[general]\nweek_starts_monday = false")], [Week::Auto, Week::Monday, Week::Sunday]);
+        assert_eq!([week(""), week("[general]\nweek_starts_monday = true"), week("[general]\nweek_starts_monday = false")], [General::default().week, Week::Monday, Week::Sunday]);
         assert_eq!(week("[general]\nweek_starts_monday = true\nweek = \"saturday\""), Week::Saturday, "what was chosen since counts");
     }
     #[test]
@@ -1768,7 +1769,7 @@ mod tests {
     #[test]
     fn a_ready_made_layout_moves_what_is_there() {
         use Island::*;
-        let mut b = Bar::default();
+        let mut b = Bar { order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai], ..Default::default() };
         assert_eq!(b.layout(), Some(Layout::Middle));
         b.put(Github, Some(Zone::Middle));
         b.toggle_tray_pin("app:chat:1");
@@ -1783,7 +1784,7 @@ mod tests {
         b.put(Status, Some(Zone::Right));
         assert_eq!(b.layout(), None);
         b.reset_layout();
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Disk, Memory, Cpu, Tray, Status, Pill, Apps, Ai][..], &[][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Ai, Tray, Pill, Apps, Status, Translate][..], &[][..]));
     }
     #[test]
     fn a_bar_on_some_screens() {
@@ -1839,7 +1840,7 @@ mod tests {
     #[test]
     fn the_tray_starts_next_to_the_clock() {
         use Island::*;
-        let mut b = Config::parse("[bar]\nright = ['cpu', 'status', 'show-desktop']").bar;
+        let mut b = Config::parse("[bar]\norder = ['pill', 'apps']\nright = ['cpu', 'status', 'show-desktop']").bar;
         b.toggle_tray_pin("app:chat:1");
         assert_eq!(b.right, [Cpu, Tray, Status, ShowDesktop]);
         b.put(Tray, Some(Zone::Left));
@@ -1892,9 +1893,9 @@ mod tests {
         assert!(!ai("[ai]\ncodex = false\n").ask_claude && !ai("").ask_codex && !ai("").orca && ai("[ai]\nask_codex = true\n").ask_codex);
     }
     #[test]
-    fn limits_count_down_unless_told_otherwise() {
+    fn limits_say_what_is_used_unless_told_otherwise() {
         let ai = |s: &str| Config::parse(s).ai;
-        assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"used\"\n").shown(0.25)), (0.75, 0.25));
+        assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"left\"\n").shown(0.25)), (0.25, 0.75));
     }
     #[test]
     fn a_broken_file_is_kept() {

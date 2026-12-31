@@ -1834,13 +1834,14 @@ pub mod tests {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let display = |monitor, key: &str| Display { monitor, key: key.into(), name: key.into() };
         st.displays = vec![display(1, "desk"), display(2, "tv")];
+        st.cfg.bar.hide = Hide::Never;
         st.cfg.bar.on_screen("tv", |s| (s.hide, s.without) = (Some(Hide::Always), vec![Island::Status]));
         st.only = Some("tv".into());
         assert_eq!((st.hide_on(1), st.hide_on(2), st.only().map(|d| d.monitor)), (Hide::Never, Hide::Always, Some(2)));
-        assert_eq!((st.islands_on(1).count(), st.islands_on(2).count()), (7, 6));
+        assert_eq!((st.islands_on(1).count(), st.islands_on(2).count()), (6, 5));
         // Alone, a screen without a clock would be the only one there is.
         st.displays.remove(0);
-        assert_eq!((st.hide_on(2), st.islands_on(2).count(), st.only()), (Hide::Never, 7, None));
+        assert_eq!((st.hide_on(2), st.islands_on(2).count(), st.only()), (Hide::Never, 6, None));
     }
     #[test]
     fn the_calendar_turns_by_what_it_shows() {
@@ -2012,6 +2013,7 @@ pub mod tests {
         let (a, b) = (song("One", true), song("Two", true));
         assert!(st.song_news(Some(&a)).is_none(), "it was already playing when Smooth began");
         st.track = Some(a.clone());
+        st.cfg.home.new_songs = false;
         assert!(st.song_news(Some(&b)).is_none(), "nobody asked for it");
         st.cfg.home.new_songs = true;
         assert!(st.song_news(Some(&b)).is_some() && st.song_news(Some(&song("One", false))).is_some());

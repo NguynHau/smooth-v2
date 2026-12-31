@@ -537,7 +537,7 @@ mod tests {
     fn a_letter_leads_to_where_its_apps_are() {
         let mut st = state(Config::default());
         assert!(!st.cfg.search.all_apps, "only the pins, unless one wants more");
-        st.cfg.search.all_apps = true;
+        (st.cfg.search.all_apps, st.cfg.search.apps_as) = (true, AppsAs::Grid);
         st.apps = ["Alpha", "Beta", "Bravo", "Calc", "Delta", "Echo", "Fax", "Golf"].map(|n| smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() }).into();
         let top = pins_height(&st, usize::MAX) + HEADING;
         assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + TILE)));

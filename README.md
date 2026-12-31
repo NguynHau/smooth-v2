@@ -19,7 +19,7 @@ Mỗi phần trên thanh là một viên thuốc bằng kính, bấm vào thì p
 
 | Chỉ số | Giá trị |
 |---|---:|
-| Phiên bản | 1.1 |
+| Phiên bản | 1.2 |
 | Kích thước chương trình | 4,1 MB, một file `.exe` |
 | CPU khi rảnh | dưới 0,2% của một nhân |
 | RAM dùng riêng khi rảnh | khoảng 19 MB |

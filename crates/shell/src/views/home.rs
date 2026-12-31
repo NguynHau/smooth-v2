@@ -1036,6 +1036,7 @@ mod tests {
     fn a_typed_time_has_one_button_to_start_it() {
         let easel = Easel::new();
         let (ctx, mut st) = (screen(1080.0), state());
+        st.cfg.home.timer = true;
         st.drafts.insert(Field::Timer, smooth_core::edit::TextBox::new("1h 30"));
         let out = easel.draw(&st, ctx, size(&st, ctx), draw);
         let buttons: Vec<_> = out.spots.iter().filter(|s| s.label == tr("Set a timer") && s.role != Role::Field).map(|s| &s.act).collect();
@@ -1044,7 +1045,7 @@ mod tests {
     #[test]
     fn the_list_grows_with_what_waits_in_it() {
         let mut st = state();
-        st.cfg.home.calendar = true;
+        (st.cfg.home.calendar, st.cfg.home.timer) = (true, true);
         let list = |st: &State, h: f32| parts(st, screen(h)).list.unwrap();
         let few = size(&st, screen(1080.0)).1;
         assert_eq!(list(&st, 1080.0), LIST + AIR);

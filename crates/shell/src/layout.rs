@@ -677,7 +677,8 @@ mod tests {
     #[test]
     fn panels_follow_their_island() {
         let sh = shared();
-        let (mut ctx, st) = screen(1920.0, 1080.0);
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.put(Island::Cpu, Some(smooth_core::config::Zone::Middle));
         let open = islands(&st, &sh, &mut ctx, Some((Island::Pill, (640.0, 615.0))));
         let rest = islands(&st, &sh, &mut ctx, None);
         let at = |places: &[(Island, Rect)], i| places.iter().find(|p| p.0 == i).unwrap().1;

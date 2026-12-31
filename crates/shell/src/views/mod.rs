@@ -374,6 +374,7 @@ mod tests {
         let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
+        st.cfg.bar.put(Island::Memory, Some(smooth_core::config::Zone::Middle));
         let gfx = smooth_compose::Gfx::new().unwrap();
         for edge in [Edge::Bottom, Edge::Top] {
             (st.cfg.bar.edge, st.cfg.search.start_at) = (edge, smooth_core::config::StartAt::Pill);
