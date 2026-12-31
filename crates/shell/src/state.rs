@@ -185,8 +185,8 @@ impl Page {
         Page::Weather,
         Page::Quick,
         Page::Apps,
-        Page::Windows,
         Page::Search,
+        Page::Windows,
         Page::Islands,
         Page::Meters,
         Page::Ai,
@@ -200,7 +200,7 @@ impl Page {
         match self {
             Page::Home | Page::Music | Page::Alerts | Page::Clips => Some(Page::Pill),
             Page::Calendar | Page::Weather | Page::Quick => Some(Page::Status),
-            Page::Windows => Some(Page::Apps),
+            Page::Search | Page::Windows => Some(Page::Apps),
             Page::Meters | Page::Ai | Page::Translate => Some(Page::Islands),
             _ => None,
         }

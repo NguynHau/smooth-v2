@@ -412,15 +412,13 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.round_icons",
             "bar.recycle_bin",
             "bar.middle_click_closes",
-            "bar.several",
             "bar.marks",
             "bar.recent",
-            "bar.titles",
             "bar.labels",
             "bar.jumps",
             "bar.badges",
         ],
-        Page::Windows => &["bar.previews", "bar.peek", "switcher.place", "switcher.by_click", "switcher.this_screen", "switcher.same_app", "general.alt_tab"],
+        Page::Windows => &["bar.several", "bar.titles", "bar.previews", "bar.peek", "switcher.place", "switcher.by_click", "switcher.this_screen", "switcher.same_app", "general.alt_tab"],
         Page::Home => &["home.timer", "home.todo", "home.focus_minutes", "home.break_minutes", "home.timers", "home.ring"],
         Page::Quick => &["quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
         Page::Search => &[
@@ -437,6 +435,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "search.apps_as",
             "search.folders",
             "bar.start_button",
+            "general.search_key",
         ],
         Page::Alerts => &[
             "alerts.do_not_disturb",
@@ -453,7 +452,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.shots",
             "alerts.downloads",
         ],
-        Page::Keys => &["general.win_key", "general.search_key"],
+        Page::Keys => &["general.win_key"],
         Page::Ai => &[
             "ai.t3",
             "ai.claude",
@@ -976,10 +975,6 @@ fn apps(l: &mut List) {
     l.section(tr("On the bar"));
     seat(l, Island::Apps);
     l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
-    l.pick(tr("Several windows of an app"), "", picks!(cfg.bar.several, bar.several; tr("Next one") => Several::Next, tr("Show all") => Several::Show, tr("An icon each") => Several::Apart));
-    if cfg.bar.several == Several::Apart && !cfg.bar.edge.upright() {
-        l.toggle(tr("Titles next to the icons"), tr("While there is room for them"), cfg.bar.titles, |c| c.bar.titles ^= true);
-    }
     let n = cfg.bar.recent;
     l.amount(tr("Recently used apps"), &n.to_string(), n as f32 / Bar::RECENT_MAX as f32, Slide::Recent);
     l.toggle(tr("Recycle Bin"), tr("Behind the apps, to drop files on"), cfg.bar.recycle_bin, |c| c.bar.recycle_bin ^= true);
@@ -1009,6 +1004,10 @@ fn windows(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.about(tr("Windows, Alt+Tab"));
+    l.pick(tr("Several windows of an app"), "", picks!(cfg.bar.several, bar.several; tr("Next one") => Several::Next, tr("Show all") => Several::Show, tr("An icon each") => Several::Apart));
+    if cfg.bar.several == Several::Apart && !cfg.bar.edge.upright() {
+        l.toggle(tr("Titles next to the icons"), tr("While there is room for them"), cfg.bar.titles, |c| c.bar.titles ^= true);
+    }
     if cfg.bar.several != Several::Apart {
         let which = picks!(cfg.bar.previews, bar.previews; tr("Always") => Previews::Always, tr("Several windows") => Previews::Several, tr("Off") => Previews::Never);
         l.pick(tr("Window previews"), tr("While pointing at an app"), which);
@@ -1098,18 +1097,6 @@ fn tile(l: &mut List, t: Tile, places: Option<(bool, bool)>) {
 fn search(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
-    l.section(tr("Search"));
-    let name = Engine::KNOWN.iter().find(|k| k.0 == cfg.search.engine).map_or(tr("Another one"), |k| k.1);
-    let widest = Engine::KNOWN.iter().map(|k| k.1).chain([tr("Another one")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
-    l.select(tr("Search the web with"), "", name, widest, Menu::Engine);
-    if cfg.search.engine == Engine::Own {
-        let fits = cfg.search.own.is_empty() || site(&cfg.search.own).is_some();
-        l.field(tr("Address of the search"), if fits { tr("With %s where your words go") } else { tr("This is not an address with %s in it") }, Field::Engine, "https://example.com/?q=%s");
-    }
-    l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
-    if cfg.search.files {
-        l.toggle("Everything", tr("While that program is running, it finds the files, on all disks"), cfg.search.everything, |c| c.search.everything ^= true);
-    }
     l.section(tr("Start"));
     let look = |to: StartButton| Act::Set(Rc::new(move |c: &mut Config| c.bar.start_button = to));
     let now = cfg.bar.start_button;
@@ -1147,6 +1134,21 @@ fn search(l: &mut List) {
             let k = id.clone();
             l.button(&st.app_name(id), tr("Hidden from Start"), tr("Show again"), Act::Set(Rc::new(move |c| c.search.hidden.retain(|x| *x != k))));
         }
+    }
+    l.section(tr("Search"));
+    let name = Engine::KNOWN.iter().find(|k| k.0 == cfg.search.engine).map_or(tr("Another one"), |k| k.1);
+    let widest = Engine::KNOWN.iter().map(|k| k.1).chain([tr("Another one")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
+    l.select(tr("Search the web with"), "", name, widest, Menu::Engine);
+    if cfg.search.engine == Engine::Own {
+        let fits = cfg.search.own.is_empty() || site(&cfg.search.own).is_some();
+        l.field(tr("Address of the search"), if fits { tr("With %s where your words go") } else { tr("This is not an address with %s in it") }, Field::Engine, "https://example.com/?q=%s");
+    }
+    l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+    if cfg.search.files {
+        l.toggle("Everything", tr("While that program is running, it finds the files, on all disks"), cfg.search.everything, |c| c.search.everything ^= true);
+    }
+    if cfg.general.win_key {
+        l.toggle("Win+S", tr("Opens this search. Switched off, that of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
     }
     l.section(tr("Good to know"));
     l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
@@ -1194,9 +1196,6 @@ fn keys(l: &mut List) {
     let cfg = &st.cfg;
     l.section(tr("Taken over from Windows"));
     l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S, Win+X"), cfg.general.win_key, |c| c.general.win_key ^= true);
-    if cfg.general.win_key {
-        l.toggle("Win+S", tr("Opens this search. Switched off, that of Windows"), cfg.general.search_key, |c| c.general.search_key ^= true);
-    }
     l.section(tr("All shortcuts"));
     for (k, t) in [
         ("Win", tr("Start and search")),
