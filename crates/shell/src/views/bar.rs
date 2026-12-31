@@ -136,7 +136,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let (sh, upright) = (ui.p.shared(), st.cfg.bar.edge.upright());
     if let Some(whole) = whole(st, i, ctx.monitor) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, super::radius(st, &What::Island(i), (a.w, a.h)), whole.1);
+        let s = ui.spot(a, &whole.0, super::radius(&What::Island(i), (a.w, a.h)), whole.1);
         let toast = st.toast.as_ref().filter(|_| i == Island::Pill && st.pill(ctx.monitor) == Pill::Toast);
         s.alt = toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar(super::settings::page_of(st, ctx.monitor, i)))));
         s.detail = detail(st, i, ctx.monitor);
@@ -1245,7 +1245,7 @@ pub fn aloft_size(st: &State, sh: &Shared, ctx: Ctx) -> (f32, f32) {
 pub fn aloft(ui: &mut Ui) {
     let (st, ctx, sh, a) = (ui.st, ui.ctx, ui.p.shared(), ui.p.area());
     let Some(t) = &st.track else { return };
-    ui.spot(a, &format!("{} – {}", t.title, t.artist), super::radius(st, &What::Aloft(false), (a.w, a.h)), Act::Aloft(true));
+    ui.spot(a, &format!("{} – {}", t.title, t.artist), super::radius(&What::Aloft(false), (a.w, a.h)), Act::Aloft(true));
     says(&mut Flow { ui: Some(ui), sh, c: st.pal, x: 0.0, y: 0.0, h: PILL_H, down: false }, st, ctx, Pill::Media, 0.0);
 }
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {

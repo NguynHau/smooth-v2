@@ -782,7 +782,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&st, &what, (r.w, r.h)), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&what, (r.w, r.h)), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
@@ -952,25 +952,25 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 for (i, r) in &all {
                     let (r, what) = (r.offset(cut.0 + sunk.0, cut.1 + sunk.1), What::Island(*i));
                     if !whole || edge.turn((r.w, r.h)).1 > views::bar::PILL_H {
-                        glass(p, st, r, views::radius(st, &what, (r.w, r.h)));
+                        glass(p, st, r, views::radius(&what, (r.w, r.h)));
                     }
                     view(p, st, ctx, &what, r, 0.0);
                 }
                 if let Some((r, what)) = &beside {
                     let r = r.offset(cut.0, cut.1);
-                    glass(p, st, r, views::radius(st, what, (r.w, r.h)));
+                    glass(p, st, r, views::radius(what, (r.w, r.h)));
                     view(p, st, ctx, what, r, scroll);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(st, x, (r.w, r.h)));
+                glass(p, st, r, views::radius(x, (r.w, r.h)));
                 view(p, st, ctx, x, r, scroll);
                 if let Some(f) = st.start_folder().filter(|_| *x == What::Start) {
                     let sheet = What::StartFolder(f.id);
                     let (w, h) = views::start::folder_size(st, ctx);
                     let folder = r.center(w, h);
-                    let radius = views::radius(st, &sheet, (w, h));
+                    let radius = views::radius(&sheet, (w, h));
                     p.fill(folder, radius, st.pal.tint.0.alpha(1.0));
                     glass(p, st, folder, radius);
                     view(p, st, ctx, &sheet, folder, scroll);

@@ -416,9 +416,10 @@ impl Overlay {
         let r = bar.page.out.sprites.iter().find(|s| s.key == id)?.r.offset(bar.rect.x, bar.rect.y);
         pixels(r, self.scale, (self.m.x, self.m.y))
     }
-    /// How strong the shadows are, and how round.
-    fn shadow(st: &State) -> (f32, f32) {
-        (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0)
+    /// How strong the shadows are.
+    fn shadow(st: &State) -> f32 {
+        let much = if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 };
+        much * if st.pal.dark { 1.0 } else { 0.55 }
     }
     fn glow(st: &State) -> Color {
         st.pal.accent.alpha(0.55)
@@ -601,7 +602,7 @@ impl Overlay {
 
     /// Leave a thin line where the bar went, or take it away. The window stays with it.
     fn trace(&mut self, st: &State, motion: Motion) -> Result<()> {
-        let (wanted, time) = (st.cfg.bar.line && !self.kept_off, motion.popover());
+        let (wanted, time) = (st.cfg.bar.sign == smooth_core::config::Sign::Line && !self.kept_off, motion.popover());
         if self.side == Side::Gone {
             if !wanted {
                 self.hide_at = self.hide_at.or((!self.out).then(|| Instant::now() + time));
@@ -673,7 +674,7 @@ impl Overlay {
         let source = |w: &What, bar: &[(Island, Surface)]| {
             let i = panel_owner(w).filter(|i| edge.upright() && *w != What::Start && side.shows(*i))?;
             let r = bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)?;
-            Some(Shape { rect: px(r, scale), radius: views::radius(st, &What::Island(i), (r.w, r.h)) * scale })
+            Some(Shape { rect: px(r, scale), radius: views::radius(&What::Island(i), (r.w, r.h)) * scale })
         };
         let source_was = panel.as_ref().and_then(|p| source(&p.what, &self.bar));
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -912,7 +913,7 @@ impl Overlay {
         let moves = std::mem::replace(&mut self.sent, sent) != sent;
         let want = st.aloft_on(self.m.id).filter(|_| !self.kept_off).map(What::Aloft);
         let k = self.scale;
-        let shape = |r: Rect| Shape { rect: px(r, k), radius: views::radius(st, &What::Island(Island::Pill), (r.w, r.h)) * k };
+        let shape = |r: Rect| Shape { rect: px(r, k), radius: views::radius(&What::Island(Island::Pill), (r.w, r.h)) * k };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: k, lens: &self.lens };
         // The card grows downwards from what is on it, whichever edge it is at.
         let across = layout::across(self.edge);
@@ -1175,7 +1176,7 @@ impl Overlay {
         }
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.note, &self.menu, &self.aloft].into_iter().flatten()) {
             let r = px(s.rect, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, &s.what, (s.rect.w, s.rect.h)) * k) as i32));
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, (s.rect.w, s.rect.h)) * k) as i32));
         }
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
@@ -1811,24 +1812,21 @@ mod tests {
         assert_eq!(plan_thumbs(&[], false, Some(t0 + delay), &a, t0, delay), ThumbPlan::Clear);
     }
     #[test]
-    fn floating_panels_leave_their_islands_in_place() {
+    fn panels_grow_out_of_their_islands() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
-        for floating in [false, true, false] {
-            st.cfg.bar.floating_panels = floating;
-            for what in [What::Home, What::Player, What::Clips, What::Code, What::Shot, What::Update] {
-                assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
-            }
-            assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
-            for what in [What::Quick(Quick::Main), What::Weather] {
-                assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Status));
-            }
-            for i in [Island::Memory, Island::Cpu, Island::Gpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Translate] {
-                assert_eq!(grows_from(&st, &What::Widget(i)), (!floating).then_some(i), "{i:?}");
-            }
-            assert_eq!(grows_from(&st, &What::Widget(Island::Apps)), None);
-            assert_eq!(grows_from(&st, &What::Windows("app".into())), None);
+        for what in [What::Home, What::Player, What::Clips, What::Code, What::Shot, What::Update] {
+            assert_eq!(grows_from(&st, &what), Some(Island::Pill));
         }
+        assert_eq!(grows_from(&st, &What::Start), Some(Island::Apps));
+        for what in [What::Quick(Quick::Main), What::Weather] {
+            assert_eq!(grows_from(&st, &what), Some(Island::Status));
+        }
+        for i in [Island::Memory, Island::Cpu, Island::Gpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Translate] {
+            assert_eq!(grows_from(&st, &What::Widget(i)), Some(i), "{i:?}");
+        }
+        assert_eq!(grows_from(&st, &What::Widget(Island::Apps)), None);
+        assert_eq!(grows_from(&st, &What::Windows("app".into())), None);
         // An upright bar is too narrow to grow into a panel.
         for edge in [Edge::Left, Edge::Right] {
             st.cfg.bar.edge = edge;
@@ -1863,8 +1861,8 @@ mod tests {
     fn start_opens_where_it_is_told_to() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
-        for (floating, edge) in [(false, Edge::Bottom), (true, Edge::Bottom), (true, Edge::Left)] {
-            (st.cfg.bar.floating_panels, st.cfg.bar.edge) = (floating && !edge.upright(), edge);
+        for (floating, edge) in [(false, Edge::Bottom), (true, Edge::Left)] {
+            st.cfg.bar.edge = edge;
             for at in [StartAt::Pill, StartAt::Middle, StartAt::Button] {
                 st.cfg.search.start_at = at;
                 assert_eq!(floats(&st, &What::Start), floating || at != StartAt::Pill);

@@ -81,7 +81,7 @@ impl Parts {
 /// The field for a new event is at the very end. To keep it in reach on a low screen the day shows fewer events and the
 /// list gets shorter. What is above the calendar leaves only for the whole month, and is back when that is closed.
 fn parts(st: &State, ctx: Ctx) -> Parts {
-    let (h, room) = (&st.cfg.home, crate::layout::room(st, ctx));
+    let (h, room) = (&st.cfg.home, crate::layout::room(ctx));
     let mut p = Parts { media: h.media && st.track.is_some(), timer: h.timer, list: tab(st).map(|_| SHORT), events: 1 };
     if h.calendar && st.month {
         // As for the longest month, so that nothing comes and goes from one to the next.
@@ -180,7 +180,7 @@ fn veil(dark: bool, (darkest, brightest): (f32, f32)) -> f32 {
 /// The music across from the bar, open, on the blurred picture of the song.
 pub fn aloft(ui: &mut Ui) {
     let (st, c, all) = (ui.st, ui.c, ui.p.area());
-    let radius = super::radius(st, &What::Aloft(true), (all.w, all.h));
+    let radius = super::radius(&What::Aloft(true), (all.w, all.h));
     let mist = st.mist.as_ref().filter(|m| st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &m.cover)));
     match mist.filter(|_| c.edge.is_none()) {
         Some(m) => {
@@ -350,13 +350,13 @@ const WEEKS: usize = 6;
 fn month_events(st: &State, ctx: Ctx) -> (usize, f32) {
     let names = holidays::on(st.day).len() as f32 * NAME;
     let rest = PAD + 34.0 + 22.0 + WEEKS as f32 * 40.0 + names + 8.0 + 8.0 + 40.0 + PAD - 4.0;
-    let most = ((crate::layout::room(st, ctx) - rest) / EVENT).max(1.0) as usize;
+    let most = ((crate::layout::room(ctx) - rest) / EVENT).max(1.0) as usize;
     let n = st.agenda(st.day).len().clamp(1, EVENTS).min(most);
     (n, rest + n as f32 * EVENT)
 }
 pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
     if st.wide {
-        return super::planner::size(st, ctx);
+        return super::planner::size(ctx);
     }
     (384.0, month_events(st, ctx).1)
 }
@@ -1113,7 +1113,7 @@ mod tests {
                     month_size(&st, ctx).1
                 })
                 .into();
-            assert!(tall.iter().all(|t| *t == tall[0] && *t <= crate::layout::room(&st, ctx)), "{tall:?} on {h}");
+            assert!(tall.iter().all(|t| *t == tall[0] && *t <= crate::layout::room(ctx)), "{tall:?} on {h}");
             let out = easel.draw(&st, ctx, month_size(&st, ctx), month);
             assert_eq!(out.spots.iter().filter(|s| matches!(s.role, Role::Radio(_))).count(), 42);
             assert!(out.spots.iter().any(|s| matches!(s.act, Act::Field(Field::Agenda)) && s.r.bottom() <= tall[0]));
@@ -1145,8 +1145,8 @@ mod tests {
         });
         // 1080 lines at 100, 125, 150, 175 and 200 %, and a small laptop.
         for h in [1080.0, 864.0, 768.0, 720.0, 617.0, 540.0] {
-            for (month, floating, edge) in [false, true].into_iter().flat_map(|m| [(m, false, Edge::Bottom), (m, true, Edge::Bottom), (m, false, Edge::Left)]) {
-                (st.month, st.cfg.bar.floating_panels, st.cfg.bar.edge) = (month, floating, edge);
+            for (month, edge) in [false, true].into_iter().flat_map(|m| [(m, Edge::Bottom), (m, Edge::Left)]) {
+                (st.month, st.cfg.bar.edge) = (month, edge);
                 let ctx = screen(h);
                 assert!(month || !crowded_out(&st, ctx), "only the month takes the place of the list");
                 if !month && h < 730.0 {
@@ -1154,7 +1154,7 @@ mod tests {
                 }
                 let (w, tall) = size(&st, ctx);
                 let field = easel.draw(&st, ctx, (w, tall), draw).spots.into_iter().find(|s| matches!(s.act, Act::Field(Field::Agenda))).unwrap().r;
-                let room = crate::layout::room(&st, ctx);
+                let room = crate::layout::room(ctx);
                 // Beside a floating bar the lowest screen cuts a little of its edge.
                 assert!(field.h >= 36.0 && field.bottom() <= tall && field.bottom() - 8.0 <= room, "{field:?} in {tall} of {room} on {h}, month: {month}");
             }

@@ -34,7 +34,7 @@ Each monitor has a pair of windows:
 - the **input** window is invisible and has a region cut to the islands and panels, so clicks elsewhere reach whatever is below.
 
 One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without its window changing size on the
-way: it has the whole screen before the first frame and until the last. With *Floating panels* enabled, the same pair draws the panel
+way: it has the whole screen before the first frame and until the last. Beside an upright bar the same pair draws the panel
 separately and leaves the islands in place. `grows_from` says which island turns into which panel, and `Ctx::rest` where that island
 was on it: the apps and the island with the clock keep their buttons there (`views::buttons`).
 Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.

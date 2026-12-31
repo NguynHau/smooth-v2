@@ -1272,7 +1272,7 @@ impl Surface {
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, &self.what, (r.w, r.h)) * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, (r.w, r.h)) * cx.scale }
     }
     /// Find the icon on the current page, including its scroll offset and monitor scale.
     pub fn folder_icon(&self, id: u32, scale: f32) -> Option<Shape> {

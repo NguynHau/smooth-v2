@@ -156,10 +156,8 @@ fn inset(st: &State, monitor: isize) -> f32 {
     st.cfg.bar.distance + pill + if st.cfg.bar.magnify { 16.0 } else { 10.0 }
 }
 /// How tall a panel of an island can be.
-pub fn room(st: &State, ctx: Ctx) -> f32 {
-    // Beside an upright bar it has all of the height.
-    let over_the_bar = st.cfg.bar.floating_panels && !st.cfg.bar.edge.upright();
-    ctx.h - if over_the_bar { inset(st, ctx.monitor) + MARGIN } else { 24.0 }
+pub fn room(ctx: Ctx) -> f32 {
+    ctx.h - 24.0
 }
 /// The same island expands in place or anchors the floating widget.
 pub fn widget_owner(what: &What) -> Option<Island> {

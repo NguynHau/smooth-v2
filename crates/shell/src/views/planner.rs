@@ -18,8 +18,8 @@ const SIDE: f32 = 288.0;
 /// A line in a day of the month.
 const LINE: f32 = 18.0;
 
-pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    (W.min(ctx.w - 16.0), H.min(crate::layout::room(st, ctx)))
+pub fn size(ctx: Ctx) -> (f32, f32) {
+    (W.min(ctx.w - 16.0), H.min(crate::layout::room(ctx)))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -288,7 +288,7 @@ mod tests {
             for year in [false, true] {
                 st.year = year;
                 let ctx = screen(1080.0);
-                let s = size(&st, ctx);
+                let s = size(ctx);
                 let spots = easel.draw(&st, ctx, s, |ui| crate::views::draw(ui, &What::Calendar)).spots;
                 let hit = |x: f32, y: f32| spots.iter().rfind(|s| s.r.contains(x, y)).map(|s| &s.act);
                 assert_eq!(spots.iter().filter(|s| s.shuts()).count(), 1);
@@ -309,7 +309,7 @@ mod tests {
         st.wide = true;
         let mut knob = |year| {
             st.year = year;
-            let k = easel.draw(&st, ctx, size(&st, ctx), draw).knob.unwrap();
+            let k = easel.draw(&st, ctx, size(ctx), draw).knob.unwrap();
             (k, crate::views::key(&st, &What::Calendar, 0))
         };
         let (((all, a), month), ((same, b), year)) = (knob(false), knob(true));
@@ -324,7 +324,7 @@ mod tests {
         for (y, n) in [(2027, 365), (2028, 366)] {
             st.day = Date::new(y, 2, 28);
             for tall in [1080.0, 768.0] {
-                let spots = easel.draw(&st, screen(tall), size(&st, screen(tall)), draw).spots;
+                let spots = easel.draw(&st, screen(tall), size(screen(tall)), draw).spots;
                 assert_eq!(spots.iter().filter(|s| matches!(s.act, Act::AddTo(d) if d.y == y)).count(), n);
                 assert_eq!(spots.iter().filter(|s| matches!(s.act, Act::MonthOf(_))).count(), 12);
             }

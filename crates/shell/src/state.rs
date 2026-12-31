@@ -275,7 +275,6 @@ pub enum Slide {
     Seek,
     Tint,
     Shadows,
-    Corners,
     IconSize,
     Growth,
     Recent,

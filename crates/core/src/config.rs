@@ -64,6 +64,10 @@ choice!(
     Hide { Never, Covered, Always }
 );
 choice!(
+    /// What the edge of the screen shows of a hidden bar: it lights up under the pointer that calls it, or a thin line stays there.
+    Sign { Glow, Line, Off }
+);
+choice!(
     /// Which screens tell about something new: all with a bar, the main one, or the one that is worked on.
     TellOn { All, Main, Used }
 );
@@ -468,8 +472,6 @@ pub struct Look {
     pub tint: f32,
     /// How dark the shadows are, in per cent. At 0 there are none.
     pub shadows: f32,
-    /// How round the corners of islands and panels are, in per cent. At 0 they are square.
-    pub corners: f32,
     pub border: Border,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
@@ -499,13 +501,9 @@ pub struct Bar {
     pub screens: BTreeMap<String, OnScreen>,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
-    /// Open panels beside the bar without moving its islands.
-    pub floating_panels: bool,
     pub hide: Hide,
-    /// The edge lights up under the pointer that calls the bar.
-    pub edge_glow: bool,
-    /// A thin line stays at the edge while the bar is hidden.
-    pub line: bool,
+    /// What the edge shows of a hidden bar.
+    pub sign: Sign,
     /// It comes out while a program wants the user.
     pub on_alert: bool,
     /// Only while the bar never hides.
@@ -846,10 +844,10 @@ impl Bar {
     pub const GROWTH_MAX: f32 = 1.8;
     pub const RECENT_MAX: u8 = 5;
 
-    /// Whether panels open beside the bar and leave the islands where they are. Next to an upright one they always do: most
+    /// Whether panels open beside the bar and leave the islands where they are. Next to an upright one they do: most
     /// are so high that hardly an island would keep its place.
     pub fn floats(&self) -> bool {
-        self.floating_panels || self.edge.upright()
+        self.edge.upright()
     }
     /// How far an icon really grows: big ones have less room before they lie on their neighbours.
     pub fn grows(&self) -> f32 {
@@ -1133,7 +1131,6 @@ impl Default for Look {
             liquid: false,
             tint: 0.3,
             shadows: 36.0,
-            corners: 100.0,
             border: Border::Normal,
             accent: String::new(),
             font: String::new(),
@@ -1159,10 +1156,8 @@ impl Default for Bar {
             all_screens: true,
             screens: BTreeMap::new(),
             apps_on: AppsOn::Everywhere,
-            floating_panels: false,
             hide: Hide::Never,
-            edge_glow: true,
-            line: false,
+            sign: Sign::Glow,
             on_alert: false,
             reserve_space: true,
             distance: 24.0,
@@ -1415,6 +1410,15 @@ impl Config {
         if let Some(monday) = t.get("general").filter(|g| g.get("week").is_none()).and_then(|g| g.get("week_starts_monday")?.as_bool()) {
             c.general.week = if monday { Week::Monday } else { Week::Sunday };
         }
+        // Up to 1.1 the glow and the line were switched one by one.
+        if let Some(b) = t.get("bar").filter(|b| b.get("sign").is_none()) {
+            let was = |k: &str| b.get(k).and_then(|v| v.as_bool());
+            c.bar.sign = match (was("line"), was("edge_glow")) {
+                (Some(true), _) => Sign::Line,
+                (_, Some(false)) => Sign::Off,
+                _ => Sign::Glow,
+            };
+        }
         c.repair();
         c
     }
@@ -1443,10 +1447,7 @@ impl Config {
             pins.repair();
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { Look::default().tint };
-        let usual = Look::default();
-        for (part, usual) in [(&mut self.look.shadows, usual.shadows), (&mut self.look.corners, usual.corners)] {
-            *part = if part.is_finite() { part.clamp(0.0, 100.0).round() } else { usual };
-        }
+        self.look.shadows = if self.look.shadows.is_finite() { self.look.shadows.clamp(0.0, 100.0).round() } else { Look::default().shadows };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -1654,8 +1655,6 @@ mod tests {
         c.bar.pins = Some(vec!["a".into()]);
         c.bar.always_show.push("chat".into());
         c.bar.profiles.insert("a".into(), Profile { name: "Work".into(), command: "\"C:\\b.exe\" --profile=2".into(), ..Default::default() });
-        assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
-        c.bar.floating_panels = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
@@ -1918,13 +1917,21 @@ mod tests {
         assert_eq!(Engine::KNOWN.len() + 1, Engine::ALL.len());
     }
     #[test]
+    fn a_file_of_1_1_keeps_what_it_says_about_a_hidden_bar() {
+        let of = |t: &str| Config::parse(&format!("[bar]\nfloating_panels = true\n{t}\n[look]\ncorners = 40.0")).bar.sign;
+        assert_eq!(of(""), Sign::Glow);
+        assert_eq!(of("edge_glow = true\nline = false"), Sign::Glow);
+        assert_eq!(of("edge_glow = false\nline = false"), Sign::Off);
+        assert_eq!(of("edge_glow = true\nline = true"), Sign::Line);
+        assert_eq!(of("line = true\nsign = \"off\""), Sign::Off);
+    }
+    #[test]
     fn values_are_clamped() {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
-        for (key, part) in [("shadows", (|l| l.shadows) as fn(&Look) -> f32), ("corners", |l| l.corners)] {
-            let of = |v: &str| part(&Config::parse(&format!("[look]\n{key} = {v}")).look);
-            assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(of), [0.0, 35.0, 0.0, 100.0, part(&Look::default()), part(&Look::default())]);
-        }
+        let usual = Look::default().shadows;
+        let of = |v: &str| Config::parse(&format!("[look]\nshadows = {v}")).look.shadows;
+        assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(of), [0.0, 35.0, 0.0, 100.0, usual, usual]);
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
     }
 }

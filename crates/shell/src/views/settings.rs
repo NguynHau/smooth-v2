@@ -376,7 +376,6 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.liquid",
             "look.tint",
             "look.shadows",
-            "look.corners",
             "look.border",
             "look.accent",
             "look.font",
@@ -388,22 +387,9 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.saving",
             "look.album_colour",
         ],
-        Page::Bar => &[
-            "bar.edge",
-            "bar.all_screens",
-            "bar.screens",
-            "bar.apps_on",
-            "bar.floating_panels",
-            "bar.hide",
-            "bar.edge_glow",
-            "bar.line",
-            "bar.on_alert",
-            "bar.reserve_space",
-            "bar.distance",
-            "bar.backing",
-            "bar.locked",
-            "bar.scrolling",
-        ],
+        Page::Bar => {
+            &["bar.edge", "bar.all_screens", "bar.screens", "bar.apps_on", "bar.hide", "bar.sign", "bar.on_alert", "bar.reserve_space", "bar.distance", "bar.backing", "bar.locked", "bar.scrolling"]
+        }
         Page::Islands => &["bar.order", "bar.left", "bar.right", "bar.desktops", "bar.tray_arrow", "translate.from", "translate.gemini"],
         Page::Meters => &["bar.meters", "bar.disk", "bar.drive", "bar.adapter", "bar.bits", "bar.gpu", "bar.card"],
         Page::Status => {
@@ -579,7 +565,6 @@ fn look(l: &mut List) {
         }
         l.amount(tr("Shadows"), &percent(cfg.look.shadows), cfg.look.shadows / 100.0, Slide::Shadows);
     }
-    l.amount(tr("Round corners"), &percent(cfg.look.corners), cfg.look.corners / 100.0, Slide::Corners);
     if own {
         l.pick(tr("Border"), "", picks!(cfg.look.border, look.border; tr("Off") => Border::Off, tr("Normal") => Border::Normal, tr("Clearer") => Border::Clear));
     }
@@ -676,8 +661,8 @@ fn bar(l: &mut List) {
     }
     hiding_note(l, cfg.bar.hide);
     if cfg.bar.hide != Hide::Never || st.choice().iter().any(|d| cfg.bar.hide_on(&d.key) != Hide::Never) {
-        l.toggle(tr("Glow at the screen edge"), "", cfg.bar.edge_glow, |c| c.bar.edge_glow ^= true);
-        l.toggle(tr("Thin line while hidden"), tr("Shows where the bar comes out, and turns amber when a program wants you"), cfg.bar.line, |c| c.bar.line ^= true);
+        let about = if cfg.bar.sign == Sign::Line { tr("Shows where the bar comes out, and turns amber when a program wants you") } else { "" };
+        l.pick(tr("Sign at the screen edge"), about, picks!(cfg.bar.sign, bar.sign; tr("Off") => Sign::Off, tr("Glow") => Sign::Glow, tr("Line") => Sign::Line));
         l.toggle(tr("Come out when a program wants you"), tr("And stay until you have looked at it"), cfg.bar.on_alert, |c| c.bar.on_alert ^= true);
     }
     l.section(tr("Layout"));
@@ -691,9 +676,6 @@ fn bar(l: &mut List) {
     );
     l.toggle(tr("Lock the layout"), tr("Islands and apps stay where they are"), cfg.bar.locked, |c| c.bar.locked ^= true);
     l.button(tr("Reset the layout"), tr("The islands you see at the start come back to their places"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.reset_layout())));
-    if !cfg.bar.edge.upright() {
-        l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
-    }
     l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
 }
 
@@ -1093,7 +1075,7 @@ fn search(l: &mut List) {
     }
     l.choose(tr("Start button"), if now == StartButton::Hidden && cfg.general.win_key { tr("The Windows key still opens Start") } else { "" }, &buttons);
     l.toggle(tr("Use the Start menu of Windows"), if cfg.general.search_key { tr("Win+S still opens this one") } else { "" }, cfg.search.windows_start, |c| c.search.windows_start ^= true);
-    // Floating panels are at their buttons, and so is Start then.
+    // Beside an upright bar panels are at their buttons, and so is Start then.
     let places = [(tr("From the apps"), StartAt::Pill), (tr("In the middle"), StartAt::Middle), (tr("At its button"), StartAt::Button)];
     let places = &places[cfg.bar.floats() as usize..];
     let now = places.iter().map(|p| p.1).find(|p| *p == cfg.search.start_at).unwrap_or(StartAt::Button);

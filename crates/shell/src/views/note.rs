@@ -64,7 +64,7 @@ pub fn draw(ui: &mut Ui) {
     let Some(t) = &st.toast else { return };
     let n = &t.note;
     let (label, act) = whole(t);
-    let s = ui.spot(a, &label, super::radius(st, &What::Note, (a.w, a.h)), act);
+    let s = ui.spot(a, &label, super::radius(&What::Note, (a.w, a.h)), act);
     s.take = super::bar::offered(st);
     s.alt = about(st, n, t.to == To::Flash).unwrap_or(Act::None);
     face(ui, t, rect(16.0, 16.0, 36.0, 36.0));
