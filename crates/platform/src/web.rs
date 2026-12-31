@@ -78,7 +78,8 @@ fn request(url: &str, send: Option<(&str, &[u8])>, limit: usize, mut so_far: imp
         let path = HSTRING::from_wide(&request_path(&wide[after..]));
         let agent = HSTRING::from(concat!("smooth-v2/", env!("CARGO_PKG_VERSION")));
         let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
-        WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
+        // What is sent is worked on before the answer begins.
+        WinHttpSetTimeouts(s.0, 5000, 5000, 5000, if send.is_some() { 40000 } else { 10000 })?;
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
         let r = Handle::new(WinHttpOpenRequest(c.0, if send.is_some() { w!("POST") } else { w!("GET") }, &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;

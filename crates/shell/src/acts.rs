@@ -1189,7 +1189,7 @@ impl App {
                 });
             }
             Field::Translate => self.later(Tick::Translate, 0),
-            Field::Name | Field::Words | Field::Engine | Field::Github | Field::TranslateKey | Field::TranslateRegion => self.set_field(None),
+            Field::Name | Field::Words | Field::Engine | Field::Github | Field::TranslateKey => self.set_field(None),
         }
     }
     /// Have what is written there translated, unless that has been done.
@@ -1210,7 +1210,7 @@ impl App {
             return;
         }
         (t.asked, t.busy) = (ask, true);
-        jobs::translate(&self.link, text, from, self.st.cfg.translate.region.clone());
+        jobs::translate(&self.link, text, from);
         self.dirty |= topic::VIEW;
     }
     fn paste_translate(&mut self) {
@@ -1248,13 +1248,8 @@ impl App {
                 self.st.drafts.remove(&f);
                 match smooth_core::translate::key(&t) {
                     Some(k) => jobs::keep_key(&self.link, Some(k)),
-                    None => self.say(tr("The key or the region is wrong"), ""),
+                    None => self.say(tr("The key is wrong"), ""),
                 }
-            }
-            Field::TranslateRegion => {
-                let region = smooth_core::translate::region(&t);
-                self.st.drafts.insert(f, TextBox::new(&region));
-                self.set(|c| c.translate.region = region)
             }
             Field::Github => {
                 let name = feeds::github_user(&t).to_string();

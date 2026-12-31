@@ -2965,9 +2965,7 @@ impl App {
                 self.st.drafts.remove(&Field::Find);
                 self.st.drafts.remove(&Field::TranslateKey);
                 let c = &self.st.cfg;
-                for (f, t) in
-                    [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github), (Field::TranslateRegion, &c.translate.region)]
-                {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();

@@ -229,7 +229,7 @@ Windows refuses while a file is open, and the pill passes that on.
 Pointing at the music brings its keys, 140 ms later, so that a pointer passing by changes nothing. The pill keeps the width it had (`state::Keys`)
 until the pointer leaves, also when the next song has another title. Otherwise the keys and the neighbours would run away from the pointer.
 
-Translating (`core/translate.rs`) goes into Vietnamese and is done by Microsoft Translator, with a key of the user. The key is in `translate.key`, sealed
+Translating (`core/translate.rs`) goes into Vietnamese and is done by Google Gemini, with a key of the user. The key is in `translate.key`, sealed
 like the stash, and never in `config.toml`, which can be handed on. It only goes into the head of the request, which follows no redirect. Only what is in the
 field is sent: at once when it was pasted, otherwise after a pause. The clipboard is read when somebody presses Paste or Ctrl+V, never by itself. The panel
 opens when the pointer rests on its island and leaves with it, until its field or Paste is used.

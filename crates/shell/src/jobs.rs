@@ -508,17 +508,13 @@ pub fn towns(link: &Link, name: &str) {
     });
 }
 /// The key is only read when it is needed.
-pub fn translate(link: &Link, text: String, from: String, region: String) {
+pub fn translate(link: &Link, text: String, from: String) {
     let (link, turn) = (link.clone(), TRANSLATE.next());
     thread("translate", move || {
         let ask = || {
             let sealed = os::vault::read(key_file()).map_err(|_| Trouble::Key)?;
             let key = translate::key(&String::from_utf8_lossy(&sealed)).ok_or(Trouble::Key)?;
-            let mut heads = vec![("Ocp-Apim-Subscription-Key", key.as_str())];
-            if !region.is_empty() {
-                heads.push(("Ocp-Apim-Subscription-Region", &region));
-            }
-            let (status, body) = os::web::post(&translate::address(&from), &heads, &translate::question(&text)).map_err(|_| Trouble::Silent)?;
+            let (status, body) = os::web::post(translate::ADDRESS, &[(translate::KEY, &key)], &translate::question(&text, &from)).map_err(|_| Trouble::Silent)?;
             translate::answer(status, &body)
         };
         link.send(Msg::Translated(turn, ask()))

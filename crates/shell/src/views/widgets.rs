@@ -454,7 +454,7 @@ fn translate(ui: &mut Ui, mut a: Rect) {
     if !t.key {
         title(ui, &mut a, tr("Translate"), "");
         let foot = a.cut_bottom(36.0);
-        ui.empty(a, g::KEY, tr("Microsoft Translator key"), tr("Text you translate is sent to Microsoft"));
+        ui.empty(a, g::KEY, tr("Google Gemini key"), tr("Text you translate is sent to Google"));
         return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Islands))).role = Role::Button;
     }
     let paste = ui.p.measure(tr("Paste"), 13.0, 600) + 32.0;
@@ -491,7 +491,7 @@ fn translate(ui: &mut Ui, mut a: Rect) {
             ui.out.body = Some((inside, h));
             return;
         }
-        Some(Err(Trouble::Key)) => tr("The key or the region is wrong"),
+        Some(Err(Trouble::Key)) => tr("The key is wrong"),
         Some(Err(Trouble::Limit)) => tr("The limit of the service is reached"),
         Some(Err(Trouble::Silent)) => tr("The service does not answer"),
         None => tr("The translation appears here"),

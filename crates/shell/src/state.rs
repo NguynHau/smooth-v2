@@ -220,10 +220,9 @@ pub enum Field {
     Limits,
     /// What Claude is asked.
     Ask,
-    /// What is to be translated, and the key and the region of the service that does it.
+    /// What is to be translated, and the key of the service that does it.
     Translate,
     TranslateKey,
-    TranslateRegion,
     Name,
     /// What the pill says at rest.
     Words,

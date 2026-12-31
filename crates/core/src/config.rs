@@ -344,8 +344,6 @@ pub struct Config {
 pub struct TranslateCfg {
     /// The code of the language, one of `translate::FROM`. Empty: whichever it is.
     pub from: String,
-    /// Where the key belongs, such as `southeastasia`. Empty for one that is good everywhere.
-    pub region: String,
 }
 
 /// Something of Windows another program can stand in for.

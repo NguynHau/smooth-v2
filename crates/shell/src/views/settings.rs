@@ -404,7 +404,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.locked",
             "bar.scrolling",
         ],
-        Page::Islands => &["bar.order", "bar.left", "bar.right", "bar.desktops", "bar.tray_arrow", "translate.from", "translate.region"],
+        Page::Islands => &["bar.order", "bar.left", "bar.right", "bar.desktops", "bar.tray_arrow", "translate.from"],
         Page::Meters => &["bar.meters", "bar.disk", "bar.drive", "bar.adapter", "bar.bits", "bar.gpu", "bar.card"],
         Page::Status => {
             &["status.seconds", "status.date", "status.two_lines", "status.calendar", "status.hidden", "status.battery_percent", "status.devices", "status.keyboard", "status.keyboard_pill"]
@@ -736,13 +736,13 @@ fn islands(l: &mut List) {
     });
     l.section(tr("Translate"));
     if st.translation.key {
-        l.button(tr("Microsoft Translator key"), tr("Kept on this PC, encrypted"), tr("Remove"), Act::ForgetKey);
+        l.button(tr("Google Gemini key"), tr("Kept on this PC, encrypted"), tr("Remove"), Act::ForgetKey);
     } else {
-        l.field(tr("Microsoft Translator key"), tr("Kept on this PC, encrypted"), Field::TranslateKey, "");
-        l.button(tr("Get a key"), "portal.azure.com", tr("Open"), Act::Url("https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation".into()));
+        l.field(tr("Google Gemini key"), tr("Kept on this PC, encrypted"), Field::TranslateKey, "");
+        l.button(tr("Get a key"), "aistudio.google.com", tr("Open"), Act::Url("https://aistudio.google.com/apikey".into()));
     }
-    l.field(tr("Region"), tr("As Azure shows it next to the key"), Field::TranslateRegion, "southeastasia");
-    l.note(tr("Text you translate is sent to Microsoft"));
+    l.note(tr("Text you translate is sent to Google"));
+    l.note(tr("With a free key Google may read it and use it to improve its products. Do not paste anything private."));
     l.section(tr("Accounts"));
     l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
 }
@@ -1389,7 +1389,8 @@ fn privacy(l: &mut List) {
     l.section(tr("What goes online"));
     l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
     l.note(tr("Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once."));
-    l.note(tr("Text you translate is sent to Microsoft"));
+    l.note(tr("Text you translate is sent to Google"));
+    l.note(tr("With a free key Google may read it and use it to improve its products. Do not paste anything private."));
     l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
     l.button(tr("Settings in a file"), tr("For another PC or to be safe. The addresses of your calendars are in it too"), tr("Save…"), Act::KeepSettings);
     l.button(tr("Settings from a file"), tr("Takes the place of what is set now"), tr("Load…"), Act::LoadSettings);
