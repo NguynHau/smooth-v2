@@ -1,4 +1,5 @@
-//! Translating into Vietnamese with Google Gemini: what it is asked, and what its answers mean.
+//! Translating into Vietnamese: what Google Gemini is asked and what its answers mean, and where the model for doing it on this
+//! computer comes from (`nmt.rs`).
 use serde_json::{json, Value};
 
 /// Languages to choose from, with the names they have for themselves. Any other one is recognised.
@@ -23,6 +24,37 @@ pub enum Trouble {
     /// The free amount is used up, or it was too much at once.
     Limit,
     Silent,
+    /// It is no English, and the model on this computer knows nothing else.
+    Foreign,
+    /// The model on this computer cannot be used.
+    Broken,
+}
+
+/// A file of the model that Firefox has for English into Vietnamese (MPL-2.0).
+pub struct Part {
+    pub name: &'static str,
+    pub url: &'static str,
+    pub size: usize,
+    pub sum: &'static str,
+}
+/// The pieces of words, and the model itself.
+pub const PARTS: [Part; 2] = [
+    Part {
+        name: "vocab.envi.spm",
+        url: "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192839--8cf85580-732e-484a-8b75-7417bbef3c69--a5f5c4c0-3c8f-452d-ba95-68948247d1a4.spm",
+        size: 785_200,
+        sum: "76daa9a49e393e50c865c889290e4dc36e9453e5e1ec9df7b9f3bc39ea782537",
+    },
+    Part {
+        name: "model.envi.intgemm.alphas.bin",
+        url: "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192834--e5c737d0-a39d-4bb8-8832-2bcc5ef45e5c--991fc4d6-87c3-476d-b879-ddeff0b6cae0.bin",
+        size: 31_561_787,
+        sum: "04fa6044593a404c2aa02b3096f203880852df6f8f41e5eb966ed9f2b4366737",
+    },
+];
+/// Megabytes of all of them.
+pub fn megabytes() -> usize {
+    PARTS.iter().map(|p| p.size).sum::<usize>() / 1_000_000
 }
 
 /// `from`: the code of the language, or nothing to have it recognised.

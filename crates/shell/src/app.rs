@@ -463,7 +463,7 @@ impl App {
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
-        st.translation.key = jobs::has_key();
+        (st.translation.key, st.translation.local) = (jobs::has_key(), jobs::has_model());
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -1933,9 +1933,23 @@ impl App {
                 (st.translation.busy, st.translation.answer) = (false, Some(answer));
                 self.dirty |= topic::VIEW;
             }
+            Msg::Model(local) => {
+                st.translation.local = local;
+                // What Gemini said has nothing to do with it.
+                if !matches!(local, Local::Coming(_)) && !st.cfg.translate.gemini {
+                    st.translation = Translation { key: st.translation.key, local, ..Default::default() };
+                    self.later(Tick::Translate, 0);
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Msg::NoModel => {
+                st.translation.local = jobs::has_model();
+                self.say(tr("That did not work"), tr("Translator on this PC"));
+                self.dirty |= topic::VIEW;
+            }
             Msg::TranslateKey(done) => match done {
                 Ok(there) => {
-                    st.translation = Translation { key: there, ..Default::default() };
+                    st.translation = Translation { key: there, local: st.translation.local, ..Default::default() };
                     self.dirty |= topic::VIEW;
                     self.later(Tick::Translate, 0);
                 }
@@ -2916,7 +2930,7 @@ impl App {
             What::Clips => self.open_clips(),
             // What was not sent yet is still there.
             What::Ask => self.set_field(Some(Field::Ask)),
-            What::Widget(Island::Translate) if self.st.translation.key => self.set_field(Some(Field::Translate)),
+            What::Widget(Island::Translate) if self.st.translates() => self.set_field(Some(Field::Translate)),
             What::Home | What::Calendar => {
                 // Without the music card there would be no button to leave them.
                 if !self.st.cfg.home.media && self.st.tab == Tab::Lyrics {

@@ -158,4 +158,14 @@ mod tests {
         assert!(post("http://example.com/a", &[], "{}").is_err());
         assert!(post("https://example.com/a", &[("Key", "a\r\nb")], "{}").is_err(), "one line is one line");
     }
+
+    /// Asks Mozilla for 32 MB.
+    #[test]
+    #[ignore]
+    fn the_model_for_translating_is_still_there() {
+        for p in smooth_core::translate::PARTS {
+            let b = fetch(p.url, p.size, |_| {}).unwrap();
+            assert_eq!((b.len(), crate::util::sha256(&b).as_str()), (p.size, p.sum), "{}", p.name);
+        }
+    }
 }

@@ -344,6 +344,8 @@ pub struct Config {
 pub struct TranslateCfg {
     /// The code of the language, one of `translate::FROM`. Empty: whichever it is.
     pub from: String,
+    /// Ask Google Gemini instead of the model on this computer.
+    pub gemini: bool,
 }
 
 /// Something of Windows another program can stand in for.

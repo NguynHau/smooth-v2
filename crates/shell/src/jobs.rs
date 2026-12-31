@@ -1,5 +1,6 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
 use crate::ask::{self, Audience, Outcome, Who};
+use crate::state::Local;
 use smooth_core::agents::{Agent, Maker};
 use smooth_core::color::Color;
 use smooth_core::config::{Ai, Config, Tool};
@@ -8,6 +9,7 @@ use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::lyrics::{self, Song};
+use smooth_core::nmt;
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, read_text, Picture, StashKind};
 use smooth_core::translate::{self, Translated, Trouble};
@@ -16,9 +18,10 @@ use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -46,6 +49,10 @@ pub static DOCUMENTS: Turn = Turn(AtomicU64::new(0));
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
 pub enum Msg {
     Translated(u64, Result<Translated, Trouble>),
+    /// How far the model for translating on this computer is.
+    Model(Local),
+    /// It could not be fetched, or not be thrown away.
+    NoModel,
     /// Whether there is a key for the service that translates now. An error if it could not be written down.
     TranslateKey(std::io::Result<bool>),
     /// A question that Claude did not get.
@@ -518,6 +525,103 @@ pub fn translate(link: &Link, text: String, from: String) {
             translate::answer(status, &body)
         };
         link.send(Msg::Translated(turn, ask()))
+    });
+}
+/// Translate on this computer. The thread stays, but keeps the model only while somebody writes: it takes 40 MB.
+pub fn translate_here(link: &Link, text: String) {
+    static ASK: Mutex<Option<Sender<(Link, u64, String)>>> = Mutex::new(None);
+    let turn = TRANSLATE.next();
+    let mut ask = ASK.lock().unwrap_or_else(|e| e.into_inner());
+    let to = ask.get_or_insert_with(|| {
+        let (to, asked) = channel();
+        thread("translate", move || translator(&asked));
+        to
+    });
+    let _ = to.send((link.clone(), turn, text));
+}
+fn translator(asked: &Receiver<(Link, u64, String)>) {
+    const KEEP: Duration = Duration::from_secs(60);
+    let mut model: Option<nmt::Model> = None;
+    // The sentences of the last text. While it is written only one of them changes.
+    let mut known: HashMap<String, String> = HashMap::new();
+    loop {
+        let next = if model.is_some() { asked.recv_timeout(KEEP) } else { asked.recv().map_err(Into::into) };
+        let (link, turn, text) = match next {
+            Ok(a) => a,
+            Err(RecvTimeoutError::Timeout) => {
+                (model, known) = (None, HashMap::new());
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        if !TRANSLATE.counts(turn) {
+            continue;
+        }
+        if model.is_none() {
+            let read = |i: usize| std::fs::read(model_dir().join(translate::PARTS[i].name)).ok();
+            model = read(1).zip(read(0)).and_then(|(m, words)| nmt::Model::new(m, &words, os::dots::best()));
+        }
+        let Some(m) = &model else {
+            link.send(Msg::Translated(turn, Err(Trouble::Broken)));
+            continue;
+        };
+        let mut now = vec![];
+        for s in nmt::sentences(&text) {
+            let said = known.get(s).cloned().or_else(|| m.translate(s, &|| !TRANSLATE.counts(turn)));
+            let Some(said) = said else { break };
+            now.push((s.to_string(), said));
+        }
+        if TRANSLATE.counts(turn) {
+            let text = now.iter().map(|s| s.1.as_str()).collect::<Vec<_>>().join(" ");
+            known = now.into_iter().collect();
+            link.send(Msg::Translated(turn, Ok(Translated { text, from: Some("en".into()) })));
+        } else {
+            // What is done already is good for the next text too.
+            known.extend(now);
+        }
+    }
+}
+fn model_dir() -> PathBuf {
+    os::util::data_dir().join("translate")
+}
+pub fn has_model() -> Local {
+    let whole = |p: &translate::Part| std::fs::metadata(model_dir().join(p.name)).is_ok_and(|m| m.len() == p.size as u64);
+    if translate::PARTS.iter().all(whole) {
+        Local::Here
+    } else {
+        Local::Missing
+    }
+}
+/// Only when somebody asks for it. Each file has to be exactly the one this was written for.
+pub fn fetch_model(link: &Link) {
+    let link = link.clone();
+    thread("model", move || {
+        let all: usize = translate::PARTS.iter().map(|p| p.size).sum();
+        let (mut before, mut told) = (0, 0);
+        let mut get = |p: &translate::Part| -> Option<()> {
+            let so_far = |n: usize| {
+                let now = ((before + n) * 100 / all).min(99) as u8;
+                if now > told {
+                    told = now;
+                    link.send(Msg::Model(Local::Coming(now)));
+                }
+            };
+            let b = os::web::fetch(p.url, p.size, so_far).ok()?;
+            before += p.size;
+            (b.len() == p.size && os::util::sha256(&b) == p.sum).then_some(())?;
+            std::fs::create_dir_all(model_dir()).ok()?;
+            smooth_core::store::write_atomic(&model_dir().join(p.name), &b).ok()
+        };
+        let done = translate::PARTS.iter().all(|p| get(p).is_some());
+        link.send(if done { Msg::Model(Local::Here) } else { Msg::NoModel });
+    });
+}
+pub fn forget_model(link: &Link) {
+    let link = link.clone();
+    thread("model", move || {
+        let done = translate::PARTS.iter().all(|p| std::fs::remove_file(model_dir().join(p.name)).is_ok());
+        let _ = std::fs::remove_dir(model_dir());
+        link.send(if done { Msg::Model(Local::Missing) } else { Msg::NoModel });
     });
 }
 fn key_file() -> PathBuf {

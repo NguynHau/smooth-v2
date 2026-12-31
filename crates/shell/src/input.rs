@@ -1352,7 +1352,7 @@ impl App {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Ask => Some(Field::Ask),
-            What::Widget(Island::Translate) if self.st.translation.key => Some(Field::Translate),
+            What::Widget(Island::Translate) if self.st.translates() => Some(Field::Translate),
             What::Settings(_) => Some(Field::Find),
             _ => None,
         }
@@ -1531,8 +1531,14 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
-            // Every letter counts towards the free amount, so not after each of them.
-            Field::Translate => self.later(Tick::Translate, 700),
+            // Every question counts towards the free amount, so there is not one for each letter.
+            Field::Translate if self.st.cfg.translate.gemini => self.later(Tick::Translate, 700),
+            // On this computer it keeps up with the writing.
+            Field::Translate => {
+                if !self.waiting(Tick::Translate) {
+                    self.after(Tick::Translate, 30);
+                }
+            }
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}

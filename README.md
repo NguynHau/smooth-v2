@@ -146,5 +146,6 @@ smooth-v2 là bản phát triển riêng, dựa trên [Smooth](https://github.co
 |---|---|
 | Toàn bộ dự án | [GPL-3.0](LICENSE) |
 | `motion`, `shapes`, `compose` | MIT hoặc Apache-2.0, như bản gốc |
+| Bộ dịch Anh–Việt (tải riêng từ [Mozilla](https://github.com/mozilla/translations)) | MPL-2.0 |
 
 Đây là dự án độc lập, không liên quan đến Microsoft.

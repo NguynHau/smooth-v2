@@ -49,8 +49,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
-            Island::Translate if !st.translation.key => (380.0, 230.0),
-            Island::Translate => (440.0, (PAD * 2.0 + 30.0 + 42.0 + INPUT + 36.0 + OUTPUT).min(max)),
+            Island::Translate if !st.translates() => (380.0, 230.0),
+            Island::Translate => (440.0, (PAD * 2.0 + 30.0 + if st.cfg.translate.gemini { 42.0 } else { 0.0 } + INPUT + 36.0 + OUTPUT).min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -451,21 +451,33 @@ const OUTPUT: f32 = 132.0;
 fn translate(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let t = &st.translation;
-    if !t.key {
+    let gemini = st.cfg.translate.gemini;
+    if !st.translates() {
         title(ui, &mut a, tr("Translate"), "");
         let foot = a.cut_bottom(36.0);
+        if !gemini {
+            let (sub, label, act) = match t.local {
+                Local::Coming(n) => (smooth_core::i18n::percent(n), tr("Download").to_string(), Act::None),
+                _ => (tr("English to Vietnamese").to_string(), format!("{} · {} MB", tr("Download"), translate::megabytes()), Act::FetchModel),
+            };
+            ui.empty(a, g::TRANSLATE, tr("Translator on this PC"), &sub);
+            ui.button(foot, None, &label, Kind::Primary, act);
+            return;
+        }
         ui.empty(a, g::KEY, tr("Google Gemini key"), tr("Text you translate is sent to Google"));
         return ui.button(foot, None, tr("Open settings"), Kind::Primary, Act::Open(What::Settings(Page::Islands))).role = Role::Button;
     }
     let paste = ui.p.measure(tr("Paste"), 13.0, 600) + 32.0;
     ui.button(rect(a.right() - paste, a.y - 4.0, paste, 30.0), None, tr("Paste"), Kind::Primary, Act::PasteTranslate);
     title(ui, &mut a, tr("Translate"), "");
-    let langs: Vec<_> = std::iter::once(("", tr("Automatic")))
-        .chain(translate::FROM)
-        .map(|(code, name)| (name.to_string(), st.cfg.translate.from == code, Act::Set(Rc::new(move |cfg| cfg.translate.from = code.into()))))
-        .collect();
-    ui.segments(a.cut_top(34.0), &langs);
-    a.cut_top(8.0);
+    if gemini {
+        let langs: Vec<_> = std::iter::once(("", tr("Automatic")))
+            .chain(translate::FROM)
+            .map(|(code, name)| (name.to_string(), st.cfg.translate.from == code, Act::Set(Rc::new(move |cfg| cfg.translate.from = code.into()))))
+            .collect();
+        ui.segments(a.cut_top(34.0), &langs);
+        a.cut_top(8.0);
+    }
     ui.area(a.cut_top(INPUT), Field::Translate, tr("Paste or type here"), 14.0);
     a.cut_top(4.0);
     let mut line = a.cut_top(32.0);
@@ -477,7 +489,8 @@ fn translate(ui: &mut Ui, mut a: Rect) {
         ui.icon_button(line.cut_right(30.0), g::COPY, tr("Copy"), Act::Copy(x.text.clone()));
     }
     let from = done.and_then(|x| x.from.clone()).or_else(|| t.asked.as_ref().map(|x| x.1.clone()).filter(|f| !f.is_empty()));
-    let says = match (t.busy, from) {
+    // On this computer it is over before anybody could read that.
+    let says = match (t.busy && gemini, from) {
         (true, _) => tr("Translating…").to_string(),
         (_, Some(f)) if done.is_some() => format!("{} → {}", translate::name(&f), translate::name("vi")),
         _ => translate::name("vi"),
@@ -494,6 +507,8 @@ fn translate(ui: &mut Ui, mut a: Rect) {
         Some(Err(Trouble::Key)) => tr("The key is wrong"),
         Some(Err(Trouble::Limit)) => tr("The limit of the service is reached"),
         Some(Err(Trouble::Silent)) => tr("The service does not answer"),
+        Some(Err(Trouble::Foreign)) => tr("On this PC only English can be translated. Switch on Google Gemini for other languages."),
+        Some(Err(Trouble::Broken)) => tr("That did not work"),
         None => tr("The translation appears here"),
     };
     ui.para(word, inside, 14.0, if t.answer.is_some() { c.warn } else { c.faint });
@@ -899,15 +914,24 @@ mod tests {
     }
 
     #[test]
-    fn translating_needs_a_key_and_then_has_two_boxes() {
+    fn translating_needs_a_model_or_a_key_and_then_has_two_boxes() {
         let (easel, mut st) = (Easel::new(), example());
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, rest: None };
         let w = What::Widget(Island::Translate);
         let (wide, high) = size(&st, ctx, &w);
         let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
-        assert!(!out.spots.iter().any(|s| matches!(s.act, Act::Field(_))) && out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Islands)))));
+        assert!(!out.spots.iter().any(|s| matches!(s.act, Act::Field(_))) && out.spots.iter().any(|s| matches!(s.act, Act::FetchModel)));
+        st.translation.local = Local::Here;
+        let (wide, small) = size(&st, ctx, &w);
+        let out = easel.draw(&st, ctx, (wide, small), |ui| draw(ui, &w));
+        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Field(Field::Translate))) && !out.spots.iter().any(|s| matches!(s.act, Act::Set(_))), "only English");
+        st.cfg.translate.gemini = true;
+        let (wide, high) = size(&st, ctx, &w);
+        let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
+        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Open(What::Settings(Page::Islands)))));
         st.translation.key = true;
         let (wide, high) = size(&st, ctx, &w);
+        assert!(high > small);
         let out = easel.draw(&st, ctx, (wide, high), |ui| draw(ui, &w));
         let field = out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Translate))).unwrap().r;
         assert_eq!(((field.h - 16.0) / crate::ui::row_height(14.0)) as usize, 4);

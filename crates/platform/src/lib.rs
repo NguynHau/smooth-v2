@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod copilot;
 mod counters;
 pub mod desks;
+pub mod dots;
 pub mod downloads;
 pub mod drives;
 pub mod files;

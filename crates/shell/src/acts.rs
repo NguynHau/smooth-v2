@@ -17,6 +17,7 @@ use smooth_core::start::{StartPins, Tile};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
+use smooth_core::translate::Trouble;
 use smooth_core::{feeds, quickadd, rect, Rect};
 use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
 use std::time::{Duration, Instant};
@@ -408,6 +409,14 @@ impl App {
             Act::Peek => self.peek(),
             Act::PasteTranslate => self.paste_translate(),
             Act::ForgetKey => jobs::keep_key(&self.link, None),
+            Act::FetchModel => {
+                if self.st.translation.local == Local::Missing {
+                    self.st.translation.local = Local::Coming(0);
+                    self.dirty |= topic::VIEW;
+                    jobs::fetch_model(&self.link);
+                }
+            }
+            Act::ForgetModel => jobs::forget_model(&self.link),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
@@ -1195,12 +1204,14 @@ impl App {
     /// Have what is written there translated, unless that has been done.
     pub fn translate(&mut self) {
         let text = self.st.draft(Field::Translate).trim().to_string();
-        let from = self.st.cfg.translate.from.clone();
+        let gemini = self.st.cfg.translate.gemini;
+        let from = if gemini { self.st.cfg.translate.from.clone() } else { "en".into() };
+        let able = self.st.translates();
         let t = &mut self.st.translation;
-        if text.is_empty() || !t.key {
+        if text.is_empty() || !able {
             // No answer to an earlier text counts any more.
             jobs::TRANSLATE.next();
-            *t = Translation { key: t.key, ..Default::default() };
+            *t = Translation { key: t.key, local: t.local, ..Default::default() };
             self.dirty |= topic::VIEW;
             return;
         }
@@ -1210,7 +1221,14 @@ impl App {
             return;
         }
         (t.asked, t.busy) = (ask, true);
-        jobs::translate(&self.link, text, from);
+        if gemini {
+            jobs::translate(&self.link, text, from);
+        } else if smooth_core::nmt::foreign(&text) {
+            jobs::TRANSLATE.next();
+            (t.busy, t.answer) = (false, Some(Err(Trouble::Foreign)));
+        } else {
+            jobs::translate_here(&self.link, text);
+        }
         self.dirty |= topic::VIEW;
     }
     fn paste_translate(&mut self) {

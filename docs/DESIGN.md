@@ -229,10 +229,16 @@ Windows refuses while a file is open, and the pill passes that on.
 Pointing at the music brings its keys, 140 ms later, so that a pointer passing by changes nothing. The pill keeps the width it had (`state::Keys`)
 until the pointer leaves, also when the next song has another title. Otherwise the keys and the neighbours would run away from the pointer.
 
-Translating (`core/translate.rs`) goes into Vietnamese and is done by Google Gemini, with a key of the user. The key is in `translate.key`, sealed
-like the stash, and never in `config.toml`, which can be handed on. It only goes into the head of the request, which follows no redirect. Only what is in the
-field is sent: at once when it was pasted, otherwise after a pause. The clipboard is read when somebody presses Paste or Ctrl+V, never by itself. The panel
-opens when the pointer rests on its island and leaves with it, until its field or Paste is used.
+Translating goes into Vietnamese. English is translated on this computer (`core/nmt.rs`) by the model that Firefox has for it, 32 MB which are fetched from
+Mozilla when somebody asks for them and checked against the sums in `core/translate.rs`. It is a small transformer with weights of one byte, so nearly all the
+work is products of rows of bytes, for which `platform/dots.rs` uses AVX2. A sentence takes 10 to 90 ms, so it is translated while it is written: every change
+makes the answers to earlier ones void, the thread gives up on those, and sentences that did not change are not done again. After a minute without a
+question the thread lets go of the model and waits.
+
+For other languages there is Google Gemini (`core/translate.rs`), off until somebody switches it on, with a key of the user. The key is in `translate.key`,
+sealed like the stash, and never in `config.toml`, which can be handed on. It only goes into the head of the request, which follows no redirect. Then what is
+in the field is sent: at once when it was pasted, otherwise after a pause. The clipboard is read when somebody presses Paste or Ctrl+V, never by itself. The
+panel opens when the pointer rests on its island and leaves with it, until its field or Paste is used.
 
 The words of a song (`core/lyrics.rs`) are off until somebody wants them. Then lrclib.net is asked once for each song, a little after it has begun,
 and what it says stays in memory. Only a recording of the same length is taken, or the words would come at the wrong time. A timer waits for the next

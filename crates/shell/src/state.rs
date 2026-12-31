@@ -245,11 +245,21 @@ impl Field {
     }
 }
 
+/// The model that translates on this computer.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Local {
+    #[default]
+    Missing,
+    /// So much of it is there, in percent.
+    Coming(u8),
+    Here,
+}
 /// The text that was translated last, and what came of it.
 #[derive(Clone, Debug, Default)]
 pub struct Translation {
     /// There is a key.
     pub key: bool,
+    pub local: Local,
     /// The text and the language it is in.
     pub asked: Option<(String, String)>,
     /// Still waiting for the answer.
@@ -393,6 +403,9 @@ pub enum Act {
     PasteTranslate,
     /// Throw away the key of the service that translates.
     ForgetKey,
+    /// Get the model that translates on this computer, or throw it away.
+    FetchModel,
+    ForgetModel,
     /// Look at what is selected in the list with all the room there is, or go back to the list.
     Peek,
     Sort(Sort),
@@ -974,6 +987,14 @@ pub struct NoteRow {
     pub open: bool,
 }
 impl State {
+    /// There is something that can translate.
+    pub fn translates(&self) -> bool {
+        if self.cfg.translate.gemini {
+            self.translation.key
+        } else {
+            self.translation.local == Local::Here
+        }
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
